@@ -45,7 +45,8 @@ Choose a card for each side, then press **Fight!** Each one can come from your c
 - **A fair fight** finds a card with similar HP. The phone plays the match 300 times to check that either side could win.
 - **Surprise me** can be anything at all.
 
-Random cards come from every Pokemon card and aren't added to yours. Under **More** you can limit them to your own.
+Random picks from your own cards. Under **More** you can let it use every Pokemon card there is. Those, and
+opponents you find online, aren't added to your cards.
 
 ## Rules
 

@@ -150,12 +150,13 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
 
 <section id="t-add" hidden>
  <button class="link" id="back">&lsaquo; Back</button>
- <h2>Add a card</h2>
- <p>Type the small number from the bottom corner of the card, then tap your card's picture.</p>
+ <h2 id="addTitle">Add a card</h2>
+ <p>Type the small number from the bottom corner of the card, then tap the card's picture.</p>
+ <p id="addNote" hidden>This one is just for the battle. It won't be added to your cards unless you ask.</p>
  <form id="find"><div class="row"><div><label for="num">Number</label><input id="num" inputmode="numeric" autocomplete="off" autocapitalize="characters" placeholder="58"></div><span class="slash" aria-hidden="true">/</span><div><label for="tot">Out of</label><input id="tot" inputmode="numeric" autocomplete="off" autocapitalize="characters" placeholder="102"></div></div>
  <button type="button" class="link" id="letters">Letters in the number, or no "out of"?</button>
  <div id="nameBox" hidden><label for="nm">Name</label><input id="nm" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Pikachu"></div>
- <button class="btn" id="go" style="margin-top:10px">Find my card</button></form>
+ <button class="btn" id="go" style="margin-top:10px">Find the card</button></form>
  <p id="found" style="margin-top:12px" aria-live="polite"></p><div class="grid" id="hits"></div>
 </section>
 
@@ -174,7 +175,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
  <h2 style="margin-top:20px">Prices</h2><p>Prices are Cardmarket's typical selling price, turned into pounds. Condition and grading can change the value a lot.</p>
  <button class="btn alt" id="reprice">Update all prices</button>
  <h2 style="margin-top:20px">Battle</h2><label class="tick"><input type="checkbox" id="hints">Show weak, resists and real damage</label>
- <label for="pool" style="margin-top:10px">Random cards come from</label><select id="pool"><option value="all">All cards</option><option value="mine">Only my cards</option></select>
+ <label for="pool" style="margin-top:10px">Random cards come from</label><select id="pool"><option value="mine">My cards</option><option value="all">Every card there is</option></select>
  <h2 style="margin-top:20px">Board</h2><p id="info"></p><a href="/setup" style="color:inherit">Change Wi-Fi</a>
 </section>
 </main></div>
@@ -297,8 +298,8 @@ function showWorth(){
   else worth('Collection',state?state.totalPence:null)}
 let addFrom='cards';   // where to go back to after adding a card
 let picking=null;      // 'm' or 'o' while choosing a card for that side
-function go(t){if(t==='add'&&tab!=='add')addFrom=tab;tab=t;if(t==='battle'||t==='more')picking=null;
-  $('pickBar').hidden=!picking;if(picking)$('pickText').textContent=picking==='m'?'Choosing your card':"Choosing the board's card";
+function go(t){if(t==='add'&&tab!=='add'){addFrom=tab;$('find').reset();$('hits').replaceChildren();$('found').textContent=''}tab=t;if(t==='battle'||t==='more')picking=null;
+  $('addTitle').textContent=picking==='o'?'Find an opponent':'Add a card';$('addNote').hidden=picking!=='o';$('pickBar').hidden=!picking;if(picking)$('pickText').textContent=picking==='m'?'Choosing your card':"Choosing the board's card";
   for(const s of['battle','add','cards','more'])$('t-'+s).hidden=s!==t;
   const at=t==='add'?addFrom:t;document.querySelectorAll('nav button').forEach(b=>b.dataset.go===at?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   scrollTo(0,0);showWorth();if(t==='cards')guard(loadCards)();if(t==='battle'&&!busy)guard(refresh)();if(t==='more')guard(async()=>{await refresh();
@@ -363,7 +364,7 @@ function sym(type,tone){const s=SYMBOLS[FX.indexOf(type)];if(!s)return null;
 
 // ---- match-ups ----
 const hintsOn=()=>{try{return localStorage.hints!=='off'}catch{return true}};
-const poolMine=()=>{try{return localStorage.pool==='mine'}catch{return false}};
+const poolMine=()=>{try{return localStorage.pool!=='all'}catch{return true}};
 $('pool').value=poolMine()?'mine':'all';$('pool').onchange=e=>{try{localStorage.pool=e.target.value}catch{}};
 $('hints').checked=hintsOn();$('hints').onchange=e=>{try{localStorage.hints=e.target.checked?'on':'off'}catch{}};
 // What n damage becomes against this card. Same order as strike() on the board.
@@ -447,8 +448,8 @@ function drawSlots(){
   $('needs').textContent=!me&&!opp?'Choose a card for each side.':!me?'Now choose your card.':!opp?"Now choose the board's card.":hintsOn()?forecast(me.card,opp.card):''}
 async function choose(w){
   const S=SIDE[w],other=state[SIDE[w==='m'?'o':'m'].key],mineOnly=poolMine();
-  const how=await ask(S.title,mineOnly?'Random picks from your own cards. You can change that under More.':'Random picks from every Pok\u00e9mon card there is. It won\'t be added to yours.',['From my cards','deck'],
-    ...(other?[[`Random: a fair fight for ${other.card.name}`,'fair']]:[]),['Random: surprise me','any'],['Add a card','add'],['Cancel','']);
+  const how=await ask(S.title,mineOnly?'Random picks from your own cards. To use every card there is, change it under More.':'Random picks from every Pok\u00e9mon card there is, and doesn\'t add it to yours.',['From my cards','deck'],
+    ...(other?[[`Random: a fair fight for ${other.card.name}`,'fair']]:[]),['Random: surprise me','any'],[w==='o'?'Find an opponent online':'Add a new card','add'],['Cancel','']);
   if(how==='deck'||how==='add'){picking=w;go(how==='deck'?'cards':'add')}
   else if(how){finding=w;drawSlots();try{await use(w,await randomCard(how==='fair'?other.card:null,other?.card.id))}finally{finding=null;if(tab==='battle')await refresh()}}}
 async function use(w,body){   // body: {slot} for a saved card, or a whole card that isn't saved
@@ -469,8 +470,9 @@ const FAIR=.66;                                  // about one win in three, or b
 function forecast(a,b){const p=odds(a,b);return p>.88?`${a.name} should win easily.`:p>.66?`${a.name} has the edge.`:p<.12?`${a.name} is a huge underdog!`:p<.34?`${a.name} is the underdog.`:'This looks like a fair fight!'}
 const shuffle=a=>{for(let i=a.length;i>1;){const j=Math.floor(Math.random()*i--);[a[i],a[j]]=[a[j],a[i]]}return a};
 async function randomCard(target,skip){
-  if(poolMine()){await loadCards();const can=shuffle(mine.filter(c=>fights(c)&&c.id!==skip));if(!can.length)throw new Error('You need another card that can fight. Add one, or let random use all cards under More.');
-    if(!target)return{slot:can[0].slot};const rated=can.map(c=>({c,score:even(target,c)})).sort((a,b)=>b.score-a.score),near=rated.filter(r=>r.score>=FAIR);return{slot:shuffle(near.length?near:rated.slice(0,2))[0].c.slot}}
+  if(poolMine()){await loadCards();const can=shuffle(mine.filter(c=>fights(c)&&c.id!==skip));if(can.length&&!target)return{slot:can[0].slot};
+    if(can.length){const rated=can.map(c=>({c,score:even(target,c)})).sort((a,b)=>b.score-a.score),near=rated.filter(r=>r.score>=FAIR);return{slot:shuffle(near.length?near:rated.slice(0,2))[0].c.slot}}
+    toast("You don't have another card that can fight yet, so this one is from all cards.")}
   const all=await sets(),real=c=>c&&c.id!==skip&&all.has(setId(c.id));let best=null,list=null;
   if(target)for(const wide of[.2,.45,1]){list=shuffle((await tcg(`cards?hp=gte:${Math.max(10,Math.floor(target.hp*(1-wide)/10)*10)}&hp=lte:${Math.ceil(target.hp*(1+wide)/10)*10}`)||[]).filter(real));if(list.length>=12)break}
   for(let go=0;go<9;go++){
@@ -492,7 +494,7 @@ $('find').onsubmit=e=>{e.preventDefault();guard(async()=>{
   document.activeElement.blur();$('hits').replaceChildren();$('found').textContent='Looking...';$('go').disabled=true;
   try{const hits=await find(num,tot,name),show=hits.slice(0,60);
     $('found').textContent=!hits.length?`No card found for ${[name,num&&(tot?num+'/'+tot:num)].filter(Boolean).join(' ')}. Check the number, or tap the link above to add the name.`:
-      hits.length===1?'Is this it? Tap the picture.':hits.length>60?`${hits.length} matches, showing 60. Fill in more to narrow it down.`:`${hits.length} matches. Tap yours.`;
+      hits.length===1?'Is this it? Tap the picture.':hits.length>60?`${hits.length} matches, showing 60. Fill in more to narrow it down.`:`${hits.length} matches. Tap the right one.`;
     const tiles=show.map(c=>{const t=tile(c,(c.image||'').replace(ART,''),[c.setName],'...',guard(()=>openFound(c,t)));return t});$('hits').append(...tiles);
     pool(show.slice(0,24),4,async(c,i)=>{try{if(!c.category)Object.assign(c,await tcg('cards/'+c.id));tiles[i].val.textContent=money(await pence(variants(c)[0]))}catch{tiles[i].val.textContent='\u00a3 ?'}});
     tiles.slice(24).forEach(t=>t.val.hidden=true)
@@ -524,7 +526,7 @@ function showCard(c,{variants:vs,slot}={}){
     el('ul',{className:'facts'},c.hp?li('HP',[c.hp+' ',sym(c.type),' '+c.type]):li('This card can\'t fight, but you can keep it in your collection.',''),...c.attacks.map(a=>li(`${a.name} ${'\u25cf'.repeat(a.cost)}`,dmg(a))),c.weakType?li(['Weak to ',sym(c.weakType),' '+c.weakType],(c.weakMul?'\u00d7':'+')+c.weakVal):null,c.resType?li(['Resists ',sym(c.resType),' '+c.resType],'-'+c.resVal):null),
     el('div',{className:'stack'},
       ...(fights(c)?useAs().map(([label,w],i)=>el('button',{className:'btn'+(i?' alt':''),onclick:run(async()=>use(w,w==='m'||slot!=null?{slot:await save()}:(await ready,{...c,sprite:toHex(sprite)})))},label)):[]),
-      slot==null?el('button',{className:'btn alt',onclick:run(async()=>{await save();d.close();if(!picking)go(addFrom);toast(c.name+' saved to your cards.')})},'Just save it'):
+      slot==null?el('button',{className:'btn alt',onclick:run(async()=>{slot=await save();if(picking)return toast(c.name+' is in your cards now.');d.close();go(addFrom);toast(c.name+' added to your cards.')})},picking==='o'?'Add it to my cards too':'Add to my cards'):
         el('button',{className:'btn alt',onclick:run(async()=>{if(await ask('Remove '+c.name+'?','Its wins and losses go too.',['Remove it','yes'],['Keep it','no'])!=='yes')return;await api('/api/cards/delete',{slot,id:c.id});mine=[];d.close();await refresh();await loadCards()})},'Remove from my cards'),
       el('button',{className:'btn alt',onclick:()=>d.close()},'Close'))));
   d.showModal();d.scrollTop=0}

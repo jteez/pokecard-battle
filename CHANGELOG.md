@@ -2,6 +2,9 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.12.1
+A fair fight is fair even when none of your own cards is a good match. It looks at every card there is instead.
+
 ## 0.12.0
 First public version. New front page, and a new greeting when a phone connects.
 

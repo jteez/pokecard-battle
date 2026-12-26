@@ -33,7 +33,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.12.0"
+#define FW_VERSION "0.12.1"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button

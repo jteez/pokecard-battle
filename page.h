@@ -592,10 +592,10 @@ function drawSlots(){
   $('needs').textContent=!me&&!opp?'Choose a card for each side.':!me?'Now choose your card.':!opp?"Now choose your rival's card.":hintsOn()?forecast(me.card,opp.card):''}
 async function choose(w){
   const S=SIDE[w],other=state[SIDE[w==='m'?'o':'m'].key],mineOnly=poolMine();
-  const how=await ask(S.title,mineOnly?'Random picks from your own cards. To use every card there is, change it under More.':'Random picks from every Pok\u00e9mon card there is, and doesn\'t add it to yours.',['From my cards','deck'],
+  const how=await ask(S.title,mineOnly?'Random picks from your own cards. If none of them is a fair match, it looks at every card there is.':'Random picks from every Pok\u00e9mon card there is, and doesn\'t add it to yours.',['From my cards','deck'],
     ...(other?[[`Random: a fair fight for ${other.card.name}`,'fair']]:[]),['Random: surprise me','any'],[w==='o'?'Find a rival online':'Add a new card','add'],['Cancel','']);
   if(how==='deck'||how==='add'){picking=w;go(how==='deck'?'cards':'add')}
-  else if(how){finding=w;drawSlots();try{await use(w,await randomCard(how==='fair'?other.card:null,other?.card.id))}finally{finding=null;if(tab==='battle')await refresh()}}}
+  else if(how){finding=w;drawSlots();try{await use(w,await randomCard(how==='fair'?other.card:null,other?.card.id,w==='o'))}finally{finding=null;if(tab==='battle')await refresh()}}}
 async function use(w,body){   // body: {slot} for a saved card, or a whole card that isn't saved
   if(state?.phase==='ready'&&await ask('Leave your battle?','Choosing another card ends the one you are in.',['Leave it','yes'],['Keep fighting','no'])!=='yes')return false;
   $('log').replaceChildren();state=await api(SIDE[w].path,body);$('sheet').open&&$('sheet').close();picking=null;finding=null;go('battle');return true}
@@ -617,15 +617,19 @@ const even=(a,b)=>1-2*Math.abs(odds(a,b)-.5);   // 1 = perfectly even, 0 = one s
 const FAIR=.66;                                  // about one win in three, or better
 function forecast(a,b){const p=odds(a,b);return p>.88?'You should win easily.':p>.66?'You have the edge.':p<.12?"You're a huge underdog!":p<.34?"You're the underdog.":'This looks like a fair fight!'}
 const shuffle=a=>{for(let i=a.length;i>1;){const j=Math.floor(Math.random()*i--);[a[i],a[j]]=[a[j],a[i]]}return a};
-async function randomCard(target,skip){
+// A card for one side. target = the other side's card, for a fair fight. first = the target is yours, so it moves first
+async function randomCard(target,skip,first){
+  const rate=c=>first?even(target,c):even(c,target);let closest=null;
   if(poolMine()){await loadCards();const can=shuffle(mine.filter(c=>fights(c)&&c.id!==skip));if(can.length&&!target)return{slot:can[0].slot};
-    if(can.length){const rated=can.map(c=>({c,score:even(target,c)})).sort((a,b)=>b.score-a.score),near=rated.filter(r=>r.score>=FAIR);return{slot:shuffle(near.length?near:rated.slice(0,2))[0].c.slot}}
-    toast("You don't have another card that can fight yet, so this one is from all cards.")}
+    const rated=can.map(c=>({c,score:rate(c)})).sort((a,b)=>b.score-a.score),near=rated.filter(r=>r.score>=FAIR);if(near.length)return{slot:shuffle(near)[0].c.slot};
+    closest=rated[0]?.c;toast(closest?`None of your other cards is a fair match for ${target.name}, so this one is from every card there is.`:"You don't have another card that can fight yet, so this one is from every card there is.")}
+  try{return await anyCard(target,skip,rate)}catch(e){if(!closest)throw e;toast("Couldn't look for a fair match, so this is the closest you have.");return{slot:closest.slot}}}
+async function anyCard(target,skip,rate){
   const all=await sets(),real=c=>c&&c.id!==skip&&all.has(setId(c.id));let best=null,list=null;
   if(target)for(const wide of[.2,.45,1]){list=shuffle((await tcg(`cards?hp=gte:${Math.max(10,Math.floor(target.hp*(1-wide)/10)*10)}&hp=lte:${Math.ceil(target.hp*(1+wide)/10)*10}`)||[]).filter(real));if(list.length>=12)break}
   for(let go=0;go<9;go++){
     const got=(await Promise.all([0,1,2,3].map(async k=>{try{const c=target?list[go*4+k]&&await tcg('cards/'+list[go*4+k].id):await tcg('random/card');return real(c)&&c.category==='Pokemon'?c:null}catch{return null}}))).filter(Boolean);
-    for(const full of got){const c=toBattle(full);if(!fights(c)||!c.img)continue;const score=target?even(target,c):1;if(!best||score>best.score)best={c,full,score}}
+    for(const full of got){const c=toBattle(full);if(!fights(c)||!c.img)continue;const score=target?rate(c):1;if(!best||score>best.score)best={c,full,score}}
     if(best&&best.score>=FAIR)break}
   if(!best)throw new Error("Couldn't find a card this time. Please try again.");
   const{c,full}=best,s=await makeSprite(c);c.variant='random';c.pence=await pence(variants(full)[0]).catch(()=>0);c.priceAt=c.pence?Math.floor(Date.now()/1000):0;return{...c,sprite:toHex(s)}}

@@ -30,7 +30,7 @@
 #include <ArduinoJson.h>
 #include "page.h"
 
-#define FW_VERSION "0.5.1"
+#define FW_VERSION "0.6.0"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -134,6 +134,7 @@ struct Scene {
   bool fxOnMe;       // it lands on the player, not the board's card
   uint16_t fxAt, fxMs;   // how far into the effect this step starts, and the effect's full length
   char text[64];     // blue area
+  int8_t icon;       // type symbol beside the title, or -1
   char title[28];    // yellow band, black on yellow; blank = the opponent's name and HP
 };
 
@@ -526,7 +527,7 @@ void addScene(SceneType type, uint16_t ms, int from, int to, const String& text,
   if (sceneCount == MAX_SCENES) return;
   if (!sceneCount) sceneStart = millis();
   Scene& s = scenes[sceneCount++];
-  s.type = type; s.ms = ms; s.from = from; s.to = to; s.fx = -1;
+  s.type = type; s.ms = ms; s.from = from; s.to = to; s.fx = -1; s.icon = -1;
   strlcpy(s.text, text.c_str(), sizeof(s.text));
   strlcpy(s.title, title.c_str(), sizeof(s.title));
 }
@@ -575,8 +576,30 @@ void drawOpponentBand() {
   drawBar(0, 9, 128, 6, shownOppHp, opp.c.hp);
 }
 
-// Big black letters on solid yellow, wiped in from the left
-void drawBanner(const char* text, int t) {
+// Type symbols, 11x11, one row per number, in the same order as Fx. page.h has the same set (SYMBOLS).
+const uint16_t TYPE_ICON[11][11] PROGMEM = {   // Colorless, Grass, Fire, Water, Lightning, Psychic, ...
+  {0x020, 0x020, 0x070, 0x070, 0x7FF, 0x3FE, 0x1FC, 0x1FC, 0x38E, 0x306, 0x202},
+  {0x006, 0x03E, 0x0FE, 0x1FA, 0x3F6, 0x3EE, 0x3DC, 0x3BC, 0x378, 0x2E0, 0x400},
+  {0x020, 0x060, 0x070, 0x0F4, 0x1F6, 0x1FE, 0x3DE, 0x38E, 0x38E, 0x1DC, 0x0F8},
+  {0x020, 0x020, 0x070, 0x070, 0x0F8, 0x1FC, 0x1FC, 0x37E, 0x37E, 0x1BC, 0x0F8},
+  {0x01E, 0x03C, 0x078, 0x0F0, 0x1FE, 0x03C, 0x078, 0x0F0, 0x1C0, 0x100, 0x200},
+  {0x000, 0x0F8, 0x104, 0x272, 0x4D9, 0x489, 0x4D9, 0x272, 0x104, 0x0F8, 0x000},
+  {0x000, 0x36C, 0x36D, 0x36D, 0x3FF, 0x3FF, 0x387, 0x3FF, 0x1FF, 0x1FE, 0x1FE},
+  {0x0F0, 0x1C0, 0x380, 0x380, 0x780, 0x780, 0x781, 0x3C2, 0x3FE, 0x1FC, 0x070},
+  {0x0F8, 0x1FC, 0x3DE, 0x306, 0x707, 0x603, 0x707, 0x306, 0x3DE, 0x1FC, 0x0F8},
+  {0x020, 0x020, 0x070, 0x070, 0x1FC, 0x7FF, 0x1FC, 0x070, 0x070, 0x020, 0x020},
+  {0x401, 0x623, 0x777, 0x7FF, 0x3FE, 0x1FC, 0x0F8, 0x0F8, 0x070, 0x020, 0x020}
+};
+
+void drawTypeIcon(int type, int x, int y, uint16_t ink) {
+  for (int r = 0; r < 11; r++) {
+    uint16_t bits = pgm_read_word(&TYPE_ICON[type][r]);
+    for (int i = 0; i < 11; i++) if (bits & (1024 >> i)) display.drawPixel(x + i, y + r, ink);
+  }
+}
+
+// Big black letters on solid yellow, wiped in from the left. With a type symbol each side if it fits.
+void drawBanner(const char* text, int t, int icon = -1) {
   String n = text;
   n.toUpperCase();
   n = n.substring(0, 21);
@@ -586,6 +609,8 @@ void drawBanner(const char* text, int t) {
   display.setTextSize(wide, 2);
   display.setCursor((128 - (int)n.length() * 6 * wide + wide) / 2, 1);
   display.print(n);
+  int side = (128 - (int)n.length() * 6 * wide) / 2;   // free space each side
+  if (icon >= 0 && side >= 14) { drawTypeIcon(icon, side - 14, 2, BLACK); drawTypeIcon(icon, 128 - side + 3, 2, BLACK); }
   display.setTextSize(1);
   display.setTextColor(WHITE);
 }
@@ -902,7 +927,7 @@ void drawScreen() {
     if (s.type == SC_FX && s.fxOnMe && s.fx < FX_HEAL && t < 500) dx = (int)(7 * sinf(t * 0.00628f));   // lunge
     if (s.type == SC_KO && opp.hp <= 0) dy = min(48, t / 20);
 
-    if (s.title[0]) drawBanner(s.title, s.type == SC_FX ? 250 : t); else drawOpponentBand();
+    if (s.title[0]) drawBanner(s.title, s.type == SC_FX ? 250 : t, s.icon); else drawOpponentBand();
     drawSprite(dx, dy);
     if (s.type == SC_KO) {
       display.setTextSize(2); display.setCursor(60, 20); display.print("KO!"); display.setTextSize(1);
@@ -1185,7 +1210,9 @@ void addBlow(const Fighter& a, const Blow& b, bool byMe, int hpFrom, int hpTo) {
   int fx = fxOf(a, b), len = self ? MS_FX + MS_BLOW : MS_FX;
   String text = blowText(oledText(a.c.name), b), title = blowTitle(b);
   addScene(SC_SAY, MS_SAY, 0, 0, text, title);
+  if (!self) scenes[sceneCount - 1].icon = fx;       // attack effects are in type order
   addScene(SC_FX, MS_FX, 0, 0, text, title);
+  if (!self) scenes[sceneCount - 1].icon = fx;
   setSceneFx(fx, onMe, 0, len);
   addScene(onMe ? SC_ME_HP : SC_OPP_HP, MS_BLOW, hpFrom, hpTo, resultText(b));
   if (self) setSceneFx(fx, onMe, MS_FX, len);

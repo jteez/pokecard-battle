@@ -11,7 +11,7 @@ const char PAGE_HTML[] PROGMEM = R"=====(<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c8c4bd"><title>Card Battle</title>
 <style>
-:root{--ink:#0f380f;--mid:#306230;--lcd:#9bbc0f;--pale:#dfeba0;--shell:#c8c4bd;--shade:#a5a098;--bezel:#53546a;--btn:#8f1f52;--navy:#23265e;
+:root{--ink:#0f380f;--mid:#306230;--lcd:#9bbc0f;--pale:#dfeba0;--fade:#567311;--shell:#c8c4bd;--shade:#a5a098;--bezel:#53546a;--btn:#8f1f52;--navy:#23265e;
 --big:"Press Start 2P",ui-monospace,Menlo,Consolas,monospace;--txt:"VT323",ui-monospace,Menlo,Consolas,monospace}
 *{box-sizing:border-box}
 body{margin:0;background:var(--shell);color:var(--ink);font:20px/1.25 var(--txt);-webkit-text-size-adjust:100%}
@@ -19,14 +19,15 @@ button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid var(--navy);outline-offset:2px}
 .shell{max-width:480px;margin:auto;min-height:100dvh;display:flex;flex-direction:column;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:0 2px 10px;color:var(--navy)}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:0 2px 4px;color:var(--navy)}
 h1{font:700 14px/1.4 var(--big);margin:0;letter-spacing:-.5px}
 #worth{background:var(--ink);color:var(--pale);padding:5px 9px 4px;text-align:right;min-width:104px;border-radius:3px}
 #worth small{display:block;font-size:15px;line-height:1;color:var(--lcd)}
 #worth b{font:15px/1.35 var(--big);letter-spacing:-1px}
 .bezel{background:var(--bezel);border-radius:10px 10px 34px 10px;padding:16px;flex:1;display:flex}
 main{background:var(--lcd);flex:1;min-width:0;padding:12px;box-shadow:inset 0 0 0 3px var(--ink);position:relative}
-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding-top:14px}
+nav{display:grid;grid-template-columns:1fr 1fr 28px .8fr;gap:8px;position:sticky;top:0;z-index:5;background:var(--shell);padding:6px 0 11px;margin:0 -2px}
+nav .apart{grid-column:4}
 nav button{background:var(--btn);color:#fff;border:0;border-radius:22px;min-height:46px;font:10px/1 var(--big);box-shadow:0 3px 0 #5b1033}
 nav button[aria-current=page]{background:var(--navy);box-shadow:0 3px 0 #0f1138}
 nav button:active{transform:translateY(2px);box-shadow:0 1px 0 #0f1138}
@@ -55,26 +56,39 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pix
 .scene{display:grid;gap:10px}
 .side{display:grid;grid-template-columns:1fr 112px;gap:10px;align-items:end}
 .side.me{grid-template-columns:112px 1fr}
-.side canvas{width:112px;height:112px}
+.pv canvas{width:112px;height:112px}
 .pv{position:relative}.pv canvas+canvas{position:absolute;inset:0}
 #mPic{scale:-1 1}
 .pv canvas:first-child{transition:opacity .3s,translate .6s}
 .dim{opacity:.4}
+@media(max-width:345px){.side{grid-template-columns:1fr 88px}.side.me{grid-template-columns:88px 1fr}.pv canvas{width:88px;height:88px}}
 
-.box{border:3px solid var(--ink);border-left-width:8px;padding:7px 8px;min-width:0}
-.me .box{border-left-width:3px;border-right-width:8px}
-.box b{font:400 22px/1 var(--txt);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.box{border:3px solid var(--ink);padding:7px 8px;min-width:0}
+.who{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.box b{min-width:0;font:400 22px/1 var(--txt);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{height:12px;border:2px solid var(--ink);margin:6px 0 4px;background:var(--pale)}
 .bar i{display:block;height:100%;background:var(--ink);transition:width .7s steps(14)}
+.sym{width:17px;height:17px;flex:none;display:inline-block;vertical-align:-3px}
+.typ{background:none;border:0;padding:4px;margin:-4px;line-height:0}
+.chips{display:flex;flex-wrap:wrap;gap:4px 6px}.chips:not(:empty){margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:2px 6px;font-size:18px;line-height:1.1;white-space:nowrap}
+.on{background:var(--ink);color:var(--pale)}.off{color:var(--fade)}.chip.off{padding-left:0}
 .nums{display:flex;justify-content:space-between;gap:6px;font-size:18px;line-height:1}
 .pips{letter-spacing:1px}
 .gone{translate:0 40px;opacity:0}
 .say{border:4px double var(--ink);background:var(--pale);padding:9px 11px;min-height:66px;font-size:22px;line-height:1.15}
 .moves{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .move{background:var(--pale);border:3px solid var(--ink);padding:7px 9px;text-align:left;min-height:62px;line-height:1.05;min-width:0;overflow-wrap:anywhere}
-.move small{display:flex;justify-content:space-between;font-size:18px;margin-top:4px}
-.move:disabled{background:transparent;opacity:.5;cursor:default}
-details{margin-top:10px}summary{cursor:pointer;font-size:18px;padding:6px 0}
+.move{display:flex;flex-direction:column;justify-content:space-between}
+.move small{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:3px 6px;font-size:18px;margin-top:4px}
+.dmg{display:inline-flex;align-items:center;gap:4px;margin-left:auto;white-space:nowrap}.dmg.on{padding:2px 6px}
+.move:disabled{cursor:default;opacity:.6}
+.move.poor{background:none;border-color:var(--fade);color:var(--fade);opacity:1}.need{color:var(--ink);font-size:17px}
+details{border-top:2px solid var(--ink)}summary{cursor:pointer;font-size:20px;padding:8px 0}
+.drops{margin-top:4px}.drops ul{margin:0 0 10px;padding-left:18px;font-size:19px}.drops li{margin-bottom:4px}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;font-size:18px;margin-bottom:10px}.legend h3{grid-column:1/-1;font:400 18px/1 var(--txt);margin:4px 0 0;text-decoration:underline}
+.log:empty::before{content:"Nothing yet."}
+.tick{display:flex;align-items:center;gap:10px;font-size:20px}.tick input{appearance:auto;-webkit-appearance:auto;width:26px;min-height:26px;flex:none;accent-color:var(--ink)}
 .log{list-style:none;margin:0;padding:0;font-size:18px;max-height:180px;overflow:auto}
 
 dialog{border:0;padding:0;background:var(--lcd);color:var(--ink);width:min(456px,100vw - 16px);max-height:calc(100dvh - 16px);box-shadow:0 0 0 4px var(--ink)}
@@ -90,13 +104,14 @@ dialog::backdrop{background:rgba(35,38,94,.75)}
 .cap{font-size:16px;margin:4px 0 0}
 .facts{margin:10px 0;padding:0;list-style:none;font-size:19px}
 .facts li{display:flex;justify-content:space-between;gap:10px;border-top:2px solid var(--mid);padding:4px 0}
-#toast{position:fixed;left:12px;right:12px;bottom:84px;margin:auto;max-width:440px;background:var(--ink);color:var(--pale);padding:12px 14px;z-index:9}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));margin:auto;max-width:440px;background:var(--ink);color:var(--pale);padding:12px 14px;z-index:9}
 progress{width:100%;height:18px;accent-color:var(--ink)}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.bar i,.pv canvas:first-child{transition:none}}
 </style></head><body>
 <div class="shell">
 <header><h1>CARD<br>BATTLE</h1><div id="worth" aria-live="polite"><small>&nbsp;</small><b>&nbsp;</b></div></header>
+<nav aria-label="Main"><button data-go="battle">Battle</button><button data-go="cards">Cards</button><button data-go="more" class="apart">More</button></nav>
 <div class="bezel"><main>
 
 <section id="t-battle">
@@ -106,19 +121,26 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
   <button class="btn alt" data-go="cards">Pick from my cards</button>
   <button class="btn alt" id="randomOpp">Random opponent</button></div></div>
  <div id="fight" class="scene" hidden>
-  <div class="side opp"><div class="box"><b id="oName"></b><div class="bar"><i id="oBar"></i></div><div class="nums"><span id="oHp"></span><span class="pips" id="oEn"></span></div></div><div class="pv"><canvas id="oPic" width="50" height="50"></canvas><canvas id="oFx" width="50" height="50"></canvas></div></div>
-  <div class="side me"><div class="pv"><canvas id="mPic" width="50" height="50"></canvas><canvas id="mFx" width="50" height="50"></canvas></div><div class="box"><b id="mName"></b><div class="bar"><i id="mBar"></i></div><div class="nums"><span id="mHp"></span><span class="pips" id="mEn"></span></div></div></div>
+  <div class="side opp"><div class="box"><div class="who"><b id="oName"></b><button class="typ" id="oType"></button></div><div class="bar"><i id="oBar"></i></div><div class="nums"><span id="oHp"></span><span class="pips" id="oEn"></span></div><div class="chips" id="oWhy"></div></div><div class="pv"><canvas id="oPic" width="50" height="50"></canvas><canvas id="oFx" width="50" height="50"></canvas></div></div>
+  <div class="side me"><div class="pv"><canvas id="mPic" width="50" height="50"></canvas><canvas id="mFx" width="50" height="50"></canvas></div><div class="box"><div class="who"><b id="mName"></b><button class="typ" id="mType"></button></div><div class="bar"><i id="mBar"></i></div><div class="nums"><span id="mHp"></span><span class="pips" id="mEn"></span></div><div class="chips" id="mWhy"></div></div></div>
   <div class="say" id="say" aria-live="polite"></div>
   <div class="moves" id="moves"></div>
   <div class="row" id="after" hidden><button class="btn" id="again">Rematch</button><button class="btn alt" id="newBattle">New battle</button></div>
-  <details><summary>Battle log and rules</summary>
-   <p>You both gain 1 energy (&#9679;) a turn, and attacks spend it. Charge skips an attack for 1 extra. A + attack flips a coin for a bonus. A &times; attack hits 1 to 3 times. Moves with no damage heal instead.</p>
-   <button class="link" id="quit">Leave this battle</button>
-   <ol class="log" id="log"></ol></details>
+  <div class="drops"><details><summary>Symbols</summary><div class="legend" id="legend"></div></details>
+  <details><summary>How to play</summary><ul>
+   <li>Get the other Pok&eacute;mon's HP down to 0 to win.</li>
+   <li>&#9679; is energy. You both gain 1 a turn, and attacks spend it.</li>
+   <li><b>Charge</b> skips your attack for 1 extra energy.</li>
+   <li><b>Weak</b> and <b>resists</b> are about the attacker's type. Weak usually means double damage. Resists means less.</li>
+   <li>A + attack flips a coin for a bonus. A &times; attack hits 1 to 3 times.</li>
+   <li>Moves with no damage heal instead.</li></ul></details>
+  <details><summary>Battle log</summary><ol class="log" id="log"></ol></details></div>
+  <button class="link" id="quit">Leave this battle</button>
  </div>
 </section>
 
 <section id="t-add" hidden>
+ <button class="link" id="back">&lsaquo; Back</button>
  <h2>Add a card</h2>
  <p>Type the small number from the bottom corner of the card, then tap your card's picture.</p>
  <form id="find"><div class="row"><div><label for="num">Number</label><input id="num" inputmode="numeric" autocomplete="off" autocapitalize="characters" placeholder="58"></div><span class="slash" aria-hidden="true">/</span><div><label for="tot">Out of</label><input id="tot" inputmode="numeric" autocomplete="off" autocapitalize="characters" placeholder="102"></div></div>
@@ -130,6 +152,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
 
 <section id="t-cards" hidden>
  <h2>My cards</h2>
+ <button class="btn" data-go="add" style="margin-bottom:10px">Add a card</button>
  <div class="row" id="cardTools"><input id="filter" aria-label="Filter by name" placeholder="Filter by name" autocomplete="off"><select id="sort" aria-label="Sort by"><option value="new">Newest</option><option value="val">Value</option><option value="name">Name</option><option value="win">Wins</option></select></div>
  <p id="cardsMsg" style="margin-top:10px"></p><div class="grid" id="mine"></div>
 </section>
@@ -141,10 +164,10 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
  <input type="file" id="file" accept=".json,application/json" hidden></div>
  <h2 style="margin-top:20px">Prices</h2><p>Prices are Cardmarket's typical selling price, turned into pounds. Condition and grading can change the value a lot.</p>
  <button class="btn alt" id="reprice">Update all prices</button>
+ <h2 style="margin-top:20px">Battle</h2><label class="tick"><input type="checkbox" id="hints">Show weak, resists and real damage</label>
  <h2 style="margin-top:20px">Board</h2><p id="info"></p><a href="/setup" style="color:inherit">Change Wi-Fi</a>
 </section>
 </main></div>
-<nav aria-label="Main"><button data-go="battle">Battle</button><button data-go="add">Add</button><button data-go="cards">Cards</button><button data-go="more">More</button></nav>
 </div>
 <dialog id="sheet"></dialog><dialog id="ask"></dialog><div id="toast" role="alert" hidden></div>
 
@@ -201,7 +224,7 @@ function variants(c){
   let v=(c.variants_detailed||[]).map(v=>({type:v.type,label:[...(v.stamp||[]),v.subtype,v.foil&&v.foil+' foil',v.type==='reverse'?'reverse holo':v.type].filter(Boolean).join(', ').replace(/-/g,' '),pricing:v.pricing||null,first:(v.stamp||[]).some(s=>/1st/.test(s))}));
   if(!v.length)v=[['normal','normal'],['holo','holo'],['reverse','reverse holo'],['firstEdition','1st edition']].filter(([k])=>c.variants?.[k]).map(([type,label])=>({type,label,pricing:c.pricing,first:type==='firstEdition'}));
   if(!v.length)v=[{type:'normal',label:'normal',pricing:c.pricing}];
-  if(v.length===1&&!v[0].pricing)v[0].pricing=c.pricing;
+  if(!v.some(x=>x.pricing))v.forEach(x=>x.pricing=c.pricing);   // often only priced for the card as a whole
   const seen=new Set();return v.filter(x=>!seen.has(x.label)&&seen.add(x.label))}
 async function pence(v){const p=v.pricing;if(!p)return 0;const r=await rates(),cm=p.cardmarket||{},tp=p.tcgplayer||{};
   const eur=v.type==='reverse'?cm['trend-holo']||cm['avg30-holo']||cm.trend:cm.trend||cm.avg30||cm.avg;
@@ -262,10 +285,12 @@ function worth(label,p){const[s,b]=$('worth').children;s.textContent=label;b.tex
 function showWorth(){
   if(tab==='battle'&&(state?.me||state?.opp))worth('On the table',(state.me?.card.pence||0)+(state.opp?.card.pence||0));
   else worth('Collection',state?state.totalPence:null)}
-function go(t){tab=t;for(const s of['battle','add','cards','more'])$('t-'+s).hidden=s!==t;
-  document.querySelectorAll('nav button').forEach(b=>b.dataset.go===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
-  showWorth();if(t==='cards')guard(loadCards)();if(t==='battle'&&!busy)guard(refresh)();if(t==='more')guard(async()=>{await refresh();
+let addFrom='cards';   // where to go back to after adding a card
+function go(t){if(t==='add'&&tab!=='add')addFrom=tab;tab=t;for(const s of['battle','add','cards','more'])$('t-'+s).hidden=s!==t;
+  const at=t==='add'?addFrom:t;document.querySelectorAll('nav button').forEach(b=>b.dataset.go===at?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  scrollTo(0,0);showWorth();if(t==='cards')guard(loadCards)();if(t==='battle'&&!busy)guard(refresh)();if(t==='more')guard(async()=>{await refresh();
     $('info').textContent=state.storage?`${state.count} of ${state.max} cards stored. Version ${state.fw}. On for ${Math.floor(state.uptime/60)} min, Wi-Fi signal ${state.signal>-60?'good':state.signal>-72?'fair':'weak'} (${state.signal}), ${state.wifiDrops} drop-outs, lowest power ${(state.mvMin/1000).toFixed(2)} V. Last start: ${state.started}.`:'The board has nowhere to store cards. Set Flash Size to 4MB (FS:2MB) and upload again.'})()}
+$('back').onclick=()=>go(addFrom);
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 
 // ---- attack effects: the same shapes as fxShape in card-battle.ino, so change both together ----
@@ -307,6 +332,40 @@ async function playFx(cv,fx,ms){   // the target fades down, the effect fades in
   g.clearRect(0,0,50,50);pic.classList.remove('dim')}
 const fxOf=(f,b)=>b.charge?CHARGE:b.selfOnly?HEAL:Math.max(0,FX.indexOf(f.card.type));
 
+// ---- type symbols: 11x11 pixels, 3 hex digits a row, in FX order. TYPE_ICON in card-battle.ino is the same set ----
+const SYMBOLS=('0200200700707ff3fe1fc1fc38e306202'+
+  '00603e0fe1fa3f63ee3dc3bc3782e0400'+
+  '0200600700f41f61fe3de38e38e1dc0f8'+
+  '0200200700700f81fc1fc37e37e1bc0f8'+
+  '01e03c0780f01fe03c0780f01c0100200'+
+  '0000f81042724d94894d92721040f8000'+
+  '00036c36d36d3ff3ff3873ff1ff1fe1fe'+
+  '0f01c03803807807807813c23fe1fc070'+
+  '0f81fc3de3067076037073063de1fc0f8'+
+  '0200200700701fc7ff1fc070070020020'+
+  '4016237777ff3fe1fc0f80f8070020020').match(/.{33}/g);
+function sym(type,tone){const s=SYMBOLS[FX.indexOf(type)];if(!s)return null;
+  const c=el('canvas',{width:11,height:11,className:'sym',title:type,role:'img','aria-label':type}),g=c.getContext('2d');g.fillStyle={on:'#dfeba0',off:'#567311'}[tone]||'#0f380f';
+  s.match(/.../g).forEach((r,y)=>{for(let x=0;x<11;x++)if(parseInt(r,16)&(1024>>x))g.fillRect(x,y,1,1)});return c}
+
+// ---- match-ups ----
+const hintsOn=()=>{try{return localStorage.hints!=='off'}catch{return true}};
+$('hints').checked=hintsOn();$('hints').onchange=e=>{try{localStorage.hints=e.target.checked?'on':'off'}catch{}};
+// What n damage becomes against this card. Same order as strike() on the board.
+function against(d,type,n){if(!type)return n;if(d.weakVal&&d.weakType===type)n=d.weakMul?n*d.weakVal:n+d.weakVal;if(d.resVal&&d.resType===type)n=Math.max(0,n-d.resVal);return n}
+// The reason goes on the one being attacked: black = counts in this battle, faded = not this time
+function chips(c,foe){if(!hintsOn())return[];
+  const chip=(word,type,text,what)=>{const on=foe.type===type;return el('button',{type:'button',className:'chip '+(on?'on':'off'),onclick:()=>toast(`${type} attacks do ${what} damage to ${c.name}. `+(on?'That counts in this battle.':`${foe.name} isn't a ${type} type, so it doesn't count this time.`))},word,sym(type,on?'on':'off'),text)};
+  return[c.weakType&&c.weakVal?chip('weak',c.weakType,(c.weakMul?'\u00d7':'+')+c.weakVal,c.weakMul?c.weakVal===2?'double':c.weakVal+' times the':c.weakVal+' extra'):null,
+    c.resType&&c.resVal?chip('resists',c.resType,'\u2212'+c.resVal,c.resVal+' less'):null].filter(Boolean)}
+// The result goes on the attack: 30 \u25b8 60
+function damage(a,c,foe,poor){if(!a.damage)return el('span',{className:'dmg'},'heals');
+  const base=a.damage+['','+','\u00d7'][a.kind],n=against(foe,c.type,a.damage),changed=hintsOn()&&n!==a.damage,now=a.kind===2?n+'\u2013'+against(foe,c.type,a.damage*3):n+(a.kind===1?'+':'');
+  return poor?el('span',{className:'dmg'},sym(c.type,'off'),changed?now:base):changed?el('span',{className:'dmg on'},sym(c.type,'on'),`${base} \u25b8 ${now}`):el('span',{className:'dmg'},sym(c.type),base)}
+function drawLegend(a,b){const here=[...new Set([a.type,b.type,a.weakType,a.resType,b.weakType,b.resType])].filter(t=>FX.includes(t)),row=t=>el('span',{},sym(t),' '+t);
+  $('legend').replaceChildren(el('h3',{},'In this battle'),...here.map(row),el('h3',{},'What they mean'),el('span',{},'\u25cf energy'),el('span',{},el('span',{className:'on',style:'padding:0 6px'},'black'),' counts now'),el('span',{},'30 \u25b8 60 real damage'),el('span',{className:'off'},'faded: not this time'),
+    el('h3',{},'All the types'),...FX.map(row))}
+
 // ---- battle ----
 async function refresh(){state=await api('/api/state');drawBattle();showWorth()}
 const pips=n=>n?'\u25cf'.repeat(n):'no energy';
@@ -314,19 +373,22 @@ function setHp(w,hp){const full=state[w==='o'?'opp':'me'].card.hp;$(w+'Bar').sty
 function drawBattle(){
   const{me,opp,phase}=state,on=!!(me&&opp);$('noBattle').hidden=on;$('fight').hidden=!on;
   if(!on){$('needs').textContent=opp?`${opp.card.name} is waiting. Now pick your own card.`:me?`${me.card.name} is ready. Now pick an opponent for the board.`:'Pick one card for the board to play and one for you.';$('randomOpp').hidden=!!opp;return}
-  for(const[w,f]of[['o',opp],['m',me]]){$(w+'Name').textContent=f.card.name;setHp(w,f.hp);$(w+'En').textContent=pips(f.energy);$(w+'Pic').classList.toggle('gone',f.hp<=0);drawScene($(w+'Pic'),fromHex(f.card.sprite))}
+  for(const[w,f]of[['o',opp],['m',me]]){$(w+'Name').textContent=f.card.name;setHp(w,f.hp);$(w+'En').textContent=pips(f.energy);$(w+'Pic').classList.toggle('gone',f.hp<=0);drawScene($(w+'Pic'),fromHex(f.card.sprite));
+    const foe=w==='o'?me:opp,s=sym(f.card.type);$(w+'Type').replaceChildren(...(s?[s]:[]));$(w+'Type').onclick=()=>toast(`${f.card.name} is a ${f.card.type} type.`);$(w+'Why').replaceChildren(...chips(f.card,foe.card))}
+  drawLegend(opp.card,me.card);
   if(phase==='over')$('say').textContent=state.won?`${opp.card.name} is out. You win!`:`${me.card.name} is out. ${opp.card.name} wins!`;
   else if(!busy)$('say').textContent=`What will ${me.card.name} do?`;
   drawMoves()}
-function drawMoves(){const{me,phase}=state;$('after').hidden=phase!=='over'||busy;$('moves').hidden=phase==='over'&&!busy;
-  $('moves').replaceChildren(...me.card.attacks.map((a,i)=>el('button',{className:'move',disabled:busy||a.cost>me.energy,onclick:()=>act({attack:i})},a.name,
-    el('small',{},el('span',{},a.cost?'\u25cf'.repeat(a.cost):'free'),el('span',{},a.damage?a.damage+['','+','\u00d7'][a.kind]:'heals')))),
+function drawMoves(){const{me,opp,phase}=state;$('after').hidden=phase!=='over'||busy;$('moves').hidden=phase==='over'&&!busy;
+  $('moves').replaceChildren(...me.card.attacks.map((a,i)=>{const poor=a.cost>me.energy;return el('button',{className:'move'+(poor?' poor':''),disabled:busy||poor,onclick:()=>act({attack:i})},a.name,
+    poor?el('span',{className:'need'},`Needs ${a.cost}, have ${me.energy}`):null,el('small',{},el('span',{},a.cost?'\u25cf'.repeat(a.cost):'free'),damage(a,me.card,opp.card,poor)))}),
     el('button',{className:'move',disabled:busy,onclick:()=>act({charge:true})},'Charge',el('small',{},el('span',{},'free'),el('span',{},'+1 \u25cf'))))}
 function log(t){$('log').prepend(el('li',{},t))}
 function say(t){$('say').textContent=t;log(t)}
-function outcome(b,who){
-  if(b.charge)return who+' stores 1 extra energy.';if(b.heal)return`${who} heals ${b.heal} HP.`;if(!b.damage)return'No effect.';
-  return(b.roll<0?'':b.coin?(b.roll?'Heads! ':'Tails. '):`Hits ${b.roll} time${b.roll>1?'s':''}. `)+`${b.damage} damage.`+(b.weak?' Super effective!':b.resist?' It resists some of it.':'')}
+function outcome(b,who,d){   // d = the card that was hit
+  if(b.charge)return who+' stores 1 extra energy.';if(b.heal)return`${who} heals ${b.heal} HP.`;if(!b.damage)return b.resist?d.name+' resists all of it!':'No effect.';
+  const n=b.damage,sum=b.weak&&!b.resist?(d.weakMul?`${n/d.weakVal} \u00d7 ${d.weakVal} = ${n}`:`${n-d.weakVal} + ${d.weakVal} = ${n}`)+'. Super effective!':b.resist&&!b.weak?`${n+d.resVal} \u2212 ${d.resVal} = ${n}. It resists some of it.`:n+' damage.';
+  return(b.roll<0?'':b.coin?(b.roll?'Heads! ':'Tails. '):`Hits ${b.roll} time${b.roll>1?'s':''}. `)+sum}
 const still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 // Same damped wobble as the board: every swing is smaller and slower than the last. side: -1 = pushed left first.
 const wobble=t=>{const s=t/1000;return 10*Math.exp(-s/.42)*Math.sin(6.2832*4.73*(1-Math.exp(-s/.9)))};
@@ -346,7 +408,7 @@ const act=guard(async body=>{
       const fx=playFx($((self?w:foe)+'Fx'),fxOf(f,b),self?STEP.fx+STEP.blow:STEP.fx);await(self?sleep(STEP.fx):fx);
       if(b.charge)$(w+'En').textContent=pips(energy);
       if(b.damage)shake($(foe+'Pic'),push);
-      land();say(outcome(b,f.card.name));await sleep(STEP.blow);await fx};
+      land();say(outcome(b,f.card.name,(w==='m'?opp:me).card));await sleep(STEP.blow);await fx};
     await blow('m',me,A,Math.max(0,me.energy+(A.charge?1:-me.card.attacks[body.attack].cost)),()=>A.heal?setHp('m',r.playerHpAfterAttack):setHp('o',Math.max(0,opp.hp-A.damage)));
     if(B)await blow('o',opp,B,r.opponentEnergy,()=>B.damage?setHp('m',r.playerHp):setHp('o',r.opponentHp));
     if(r.over){$(r.won?'oPic':'mPic').classList.add('gone');say(r.won?`${opp.card.name} is out. You win!`:`${me.card.name} is out. ${opp.card.name} wins!`);await sleep(900);mine=[]}
@@ -362,7 +424,7 @@ let lettersOn=false;
 $('letters').onclick=()=>{lettersOn=!lettersOn;for(const i of['num','tot'])$(i).inputMode=lettersOn?'text':'numeric';$('nameBox').hidden=!lettersOn;$('letters').textContent=lettersOn?'Just numbers':'Letters in the number, or no "out of"?';$(lettersOn?'nm':'num').focus()};
 function tile(c,img,lines,value,onclick){const pic=el('div',{className:'pic'});
   if(img)pic.append(el('img',{alt:'',loading:'lazy',onerror:()=>pic.replaceChildren(c.name),src:ART+img+'/low.webp'}));else pic.append(c.name);
-  const v=el('span',{className:'val'},value);const t=el('button',{className:'tile',onclick},pic,el('b',{},c.name),...lines.map(l=>el('span',{},l)),v);t.val=v;return t}
+  const v=el('span',{className:'val'},value);const t=el('button',{className:'tile',onclick},pic,el('b',{},c.name+' ',sym(c.type||c.types?.[0])),...lines.map(l=>el('span',{},l)),v);t.val=v;return t}
 $('find').onsubmit=e=>{e.preventDefault();guard(async()=>{
   const num=$('num').value,tot=$('tot').value,name=$('nameBox').hidden?'':$('nm').value;
   if(!num.trim()&&!name.trim()){$('found').textContent='Type the number from the card first.';return}
@@ -386,18 +448,18 @@ function showCard(c,{variants:vs,slot}={}){
   const save=async()=>{await ready;if(slot!=null)return slot;const r=await api('/api/cards',{...c,sprite:toHex(sprite)});mine=[];if(state){state.count=r.count;state.totalPence=r.totalPence}showWorth();return r.slot};
   const run=f=>guard(async e=>{const b=e.currentTarget;b.disabled=true;try{await f()}finally{b.disabled=false}});
   const dmg=a=>a.damage?a.damage+['','+','\u00d7'][a.kind]:'heals';
-  const li=(a,b)=>el('li',{},el('span',{},a),el('span',{},b));
+  const li=(a,b)=>el('li',{},el('span',{},...[].concat(a).filter(Boolean)),el('span',{},...[].concat(b).filter(Boolean)));
   d.replaceChildren(el('div',{className:'sheet'},
     el('div',{className:'top'},el('h2',{},c.name),el('div',{className:'price'},when,val)),
     el('div',{className:'look'},el('div',{className:'pic'},c.img?el('img',{alt:c.name+' card',src:ART+c.img+'/low.webp'}):c.name),
       el('div',{},...(fights(c)?[el('div',{className:'oled'},oled),el('p',{className:'cap'},'On the little screen')]:[]),
         el('p',{className:'cap'},`${c.set} ${c.number}`),slot!=null?el('p',{className:'cap'},c.variant+(fights(c)?`. Won ${c.wins}, lost ${c.losses}.`:'')):null)),
     vs&&vs.length>1?el('div',{style:'margin-top:10px'},el('label',{htmlFor:'ver'},'Which version is it?'),el('select',{id:'ver',onchange:guard(e=>{v=vs[e.target.value];ready=Promise.all([ready,pick()]);return ready})},...vs.map((x,i)=>el('option',{value:i},x.label)))):null,
-    el('ul',{className:'facts'},c.hp?li('HP',`${c.hp}${c.type?' '+c.type:''}`):li('This card can\'t fight, but you can keep it in your collection.',''),...c.attacks.map(a=>li(`${a.name} ${'\u25cf'.repeat(a.cost)}`,dmg(a))),c.weakType?li('Weak to '+c.weakType,(c.weakMul?'\u00d7':'+')+c.weakVal):null,c.resType?li('Resists '+c.resType,'-'+c.resVal):null),
+    el('ul',{className:'facts'},c.hp?li('HP',[c.hp+' ',sym(c.type),' '+c.type]):li('This card can\'t fight, but you can keep it in your collection.',''),...c.attacks.map(a=>li(`${a.name} ${'\u25cf'.repeat(a.cost)}`,dmg(a))),c.weakType?li(['Weak to ',sym(c.weakType),' '+c.weakType],(c.weakMul?'\u00d7':'+')+c.weakVal):null,c.resType?li(['Resists ',sym(c.resType),' '+c.resType],'-'+c.resVal):null),
     el('div',{className:'stack'},
       fights(c)?el('button',{className:'btn',onclick:run(async()=>enter('/api/set-player',await save()))},'Play as my card'):null,
       fights(c)?el('button',{className:'btn',onclick:run(async()=>enter('/api/set-opponent',await save()))},'Send to the board to fight'):null,
-      slot==null?el('button',{className:'btn alt',onclick:run(async()=>{await save();d.close();toast(c.name+' saved to your cards.')})},'Just save it'):
+      slot==null?el('button',{className:'btn alt',onclick:run(async()=>{await save();d.close();go(addFrom);toast(c.name+' saved to your cards.')})},'Just save it'):
         el('button',{className:'btn alt',onclick:run(async()=>{if(await ask('Remove '+c.name+'?','Its wins and losses go too.',['Remove it','yes'],['Keep it','no'])!=='yes')return;await api('/api/cards/delete',{slot,id:c.id});mine=[];d.close();await refresh();await loadCards()})},'Remove from my cards'),
       el('button',{className:'btn alt',onclick:()=>d.close()},'Close'))));
   d.showModal();d.scrollTop=0}
@@ -409,7 +471,7 @@ async function loadCards(force){
   mine=all;if(state){state.count=all.length;state.totalPence=all.reduce((s,c)=>s+c.pence,0)}showWorth();drawCards()}
 function drawCards(){const f=$('filter').value.trim().toLowerCase(),by={new:(a,b)=>b.slot-a.slot,val:(a,b)=>b.pence-a.pence,name:(a,b)=>a.name.localeCompare(b.name),win:(a,b)=>b.wins-a.wins}[$('sort').value];
   const list=mine.filter(c=>c.name.toLowerCase().includes(f)).sort(by);$('cardTools').hidden=!mine.length;
-  $('cardsMsg').textContent=!mine.length?'No cards yet. Tap Add to put your first one in.':f&&!list.length?'No cards with that name.':`${list.length} card${list.length===1?'':'s'}`;
+  $('cardsMsg').textContent=!mine.length?'No cards yet. Add your first one.':f&&!list.length?'No cards with that name.':`${list.length} card${list.length===1?'':'s'}`;
   $('mine').replaceChildren(...list.map(c=>tile(c,c.img,[c.number,c.wins||c.losses?`Won ${c.wins}, lost ${c.losses}`:''].filter(Boolean),money(c.pence),()=>showCard(c,{slot:c.slot}))))}
 $('filter').oninput=$('sort').onchange=drawCards;
 

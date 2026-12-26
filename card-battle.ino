@@ -16,7 +16,7 @@
 //            then go back to your home Wi-Fi and open the address shown on the OLED.
 //            If Chrome says the page timed out, allow it to use "nearby devices" (see README.md).
 //
-// FLASH BUTTON: press = fight or rematch. Hold 4 seconds = open the Wi-Fi setup hotspot again.
+// FLASH BUTTON: hold 4 seconds to open the Wi-Fi setup hotspot again. Battles are run from the phone.
 
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
@@ -31,7 +31,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.11.0"
+#define FW_VERSION "0.11.2"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -1024,8 +1024,7 @@ void drawResult() {
     fxGrow = 0; fxInk = WHITE; fxShape(FX_FAIRY, star, 5000);
   }
   drawWrapped((oledText(w.c.name).substring(0, 12) + " wins!").c_str(), 56, 18, 12, 2);
-  if (t / 3000 % 2) drawWrapped("Press FLASH for a rematch", 56, 38, 12, 3);
-  else drawWrapped("Next battle: use your phone", 56, 38, 12, 3);
+  drawWrapped("Next battle: use your phone", 56, 38, 12, 3);
 }
 
 // QR codes: the smallest kind (version 1, 21 x 21, level L), which is all this screen has room for.
@@ -1202,7 +1201,8 @@ void drawScreen() {
     drawSprite(dx, dy, s.mine ? me : opp);
     if (s.type == SC_KO) {
       display.setTextSize(2); display.setCursor(60, 20); display.print("KO!"); display.setTextSize(1);
-      display.setCursor(56 + drawTag(!iWon, 56, 42) + 4, 43); display.print(s.text);
+      display.setCursor(56 + drawTag(iWon, 56, 42) + 4, 43);   // iWon = the player won, so ME is out
+      display.print(s.text);
     } else {
       bool myPanel = s.type == SC_ME_HP || (s.type == SC_FX && s.fxOnMe);
       bool under = s.fx >= FX_HEAL && myPanel;         // charging and healing play behind the text
@@ -1886,8 +1886,7 @@ void buttonTick() {
     me.in = opp.in = false; phase = PH_IDLE; clearScenes();
   }
   if (!down && downAt) {
-    if (!longDone && now - downAt > 40) rematch();
-    downAt = 0;
+    downAt = 0;                                    // a quick press does nothing: the phone runs the battle
   }
 }
 

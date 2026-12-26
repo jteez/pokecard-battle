@@ -66,7 +66,7 @@ opponents you find online, aren't added to your cards.
 To make the attack effects longer or shorter, change `MS_FX` in the sketch and `STEP.fx` in `page.h` to
 the same number (thousandths of a second).
 
-The FLASH button starts a rematch. Hold it for 4 seconds to open the Wi-Fi setup again.
+Hold the FLASH button for 4 seconds to open the Wi-Fi setup again. Battles are run from the phone.
 
 ## Your cards
 

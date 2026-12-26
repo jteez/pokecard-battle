@@ -44,7 +44,8 @@ it hasn't heard from a phone for 30 seconds.
 - **Charge** skips your attack for 1 extra energy.
 - `30+` attacks flip a coin for a bonus. `20×` attacks hit 1 to 3 times.
 - Attacks with no damage on the card heal instead.
-- Weakness and resistance work as printed.
+- Weakness and resistance work as printed. On the phone, **weak** and **resists** turn black when they count in
+  this battle, and an attack shows its real damage, like `30 ▸ 60`. You can hide this under **More**.
 - Each card type has its own attack effect, on the little screen and on the phone.
 
 To make the attack effects longer or shorter, change `MS_FX` in the sketch and `STEP.fx` in `page.h` to
@@ -75,4 +76,4 @@ None of them needs an account. The board itself never goes online.
 
 `node tools/mock-board.js`, then open `http://localhost:8788`. It serves the page from `page.h` and
 copies the board's rules, so if you change the rules in the sketch, change them there too. The
-attack effects are drawn by `fxShape` in both `card-battle.ino` and `page.h`.
+attack effects (`fxShape`) and type symbols (`TYPE_ICON`, `SYMBOLS`) are in both `card-battle.ino` and `page.h`.

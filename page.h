@@ -23,16 +23,15 @@ button{cursor:pointer;touch-action:manipulation}
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:0 2px 4px;color:var(--navy)}
 h1{font:700 14px/1.4 var(--big);margin:0;letter-spacing:-.5px}
 #worth{background:var(--ink);color:var(--pale);padding:5px 9px 4px;text-align:right;min-width:104px;border-radius:3px}
-#snd{background:none;border:0;padding:8px;margin:0 0 0 auto;min-width:44px;min-height:44px}#snd canvas{width:28px;height:28px}
+#snd{background:none;border:0;padding:0;min-height:46px;display:grid;place-items:center}#snd canvas{width:26px;height:22px}
 #worth small{display:block;font-size:15px;line-height:1;color:var(--lcd)}
 #worth b{font:15px/1.35 var(--big);letter-spacing:-1px}
 .bezel{background:var(--bezel);border-radius:10px 10px 34px 10px;padding:16px;flex:1;display:flex}
 main{background:var(--lcd);flex:1;min-width:0;padding:12px;box-shadow:inset 0 0 0 3px var(--ink);position:relative}
-nav{display:grid;grid-template-columns:1fr 1fr 28px .8fr;gap:8px;position:sticky;top:0;z-index:5;background:var(--shell);padding:6px 0 11px;margin:0 -2px}
-nav .apart{grid-column:4}
-nav button{background:var(--btn);color:#fff;border:0;border-radius:22px;min-height:46px;font:10px/1 var(--big);box-shadow:0 3px 0 #5b1033}
+nav{display:grid;grid-template-columns:1fr 1fr 44px .8fr;gap:8px;position:sticky;top:0;z-index:5;background:var(--shell);padding:6px 0 11px;margin:0 -2px}
+nav [data-go]{background:var(--btn);color:#fff;border:0;border-radius:22px;min-height:46px;font:10px/1 var(--big);box-shadow:0 3px 0 #5b1033}
 nav button[aria-current=page]{background:var(--navy);box-shadow:0 3px 0 #0f1138}
-nav button:active{transform:translateY(2px);box-shadow:0 1px 0 #0f1138}
+nav [data-go]:active{transform:translateY(2px);box-shadow:0 1px 0 #0f1138}
 h2{font:12px/1.5 var(--big);margin:0 0 10px}
 p{margin:0 0 10px}
 .btn{background:var(--ink);color:var(--pale);border:0;padding:10px 12px;min-height:46px;font-size:21px;width:100%}
@@ -127,10 +126,11 @@ dialog::backdrop{background:rgba(35,38,94,.75)}
 progress{width:100%;height:18px;accent-color:var(--ink)}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.slot.empty i{animation:none}.bar i,.pv canvas:first-child{transition:none}}
-</style></head><body>
+</style>
+<script id="lettering">try{if(localStorage.fonts)document.head.appendChild(document.createElement('style')).textContent=localStorage.fonts}catch(e){}</script></head><body>
 <div class="shell">
-<header><h1>CARD<br>BATTLE</h1><button id="snd"></button><div id="worth" aria-live="polite"><small>&nbsp;</small><b>&nbsp;</b></div></header>
-<nav aria-label="Main"><button data-go="battle">Battle</button><button data-go="cards">Cards</button><button data-go="more" class="apart">More</button></nav>
+<header><h1>CARD<br>BATTLE</h1><div id="worth" aria-live="polite"><small>&nbsp;</small><b>&nbsp;</b></div></header>
+<nav aria-label="Main"><button data-go="battle">Battle</button><button data-go="cards">Cards</button><button id="snd"></button><button data-go="more">More</button></nav>
 <div class="bezel"><main>
 
 <div class="picking" id="pickBar" hidden><span id="pickText"></span><button class="link" id="pickStop">Cancel</button></div>
@@ -353,7 +353,7 @@ let picking=null;      // 'm' or 'o' while choosing a card for that side
 function go(t){if(t==='add'&&tab!=='add'){addFrom=tab;$('find').reset();lookUp()}tab=t;if(t==='battle'||t==='more')picking=null;
   $('addTitle').textContent=picking==='o'?'Find an opponent':'Add a card';$('addNote').hidden=picking!=='o';$('pickBar').hidden=!picking;if(picking)$('pickText').textContent=picking==='m'?'Choosing your card':"Choosing the board's card";
   for(const s of['battle','add','cards','more'])$('t-'+s).hidden=s!==t;
-  const at=t==='add'?addFrom:t;document.querySelectorAll('nav button').forEach(b=>b.dataset.go===at?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  const at=t==='add'?addFrom:t;document.querySelectorAll('nav [data-go]').forEach(b=>b.dataset.go===at?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   scrollTo(0,0);showWorth();if(t==='cards')guard(loadCards)();if(t==='battle'&&!busy)guard(refresh)();if(t==='more')guard(async()=>{await refresh();
     $('info').textContent=state.storage?`${state.count} of ${state.max} cards stored. Version ${state.fw}. On for ${Math.floor(state.uptime/60)} min, Wi-Fi signal ${state.signal>-60?'good':state.signal>-72?'fair':'weak'} (${state.signal}), ${state.wifiDrops} drop-outs, lowest power ${(state.mvMin/1000).toFixed(2)} V. Last start: ${state.started}.`:'The board has nowhere to store cards. Set Flash Size to 4MB (FS:2MB) and upload again.'})()}
 $('back').onclick=()=>go(addFrom);$('pickStop').onclick=()=>go('battle');
@@ -400,7 +400,7 @@ const fxOf=(f,b)=>b.charge||b.effect===2?CHARGE:b.selfOnly?HEAL:Math.max(0,FX.in
 
 // ---- sound: made by the phone as it plays, so there is nothing to download but the cries ----
 const saved=k=>{try{return localStorage[k]}catch{}},keep=(k,v)=>{try{localStorage[k]=v}catch{}};
-let ac=null,out=null,hiss=null,sound=saved('sound')==='on';
+let ac=null,out=null,hiss=null,sound=saved('sound')!=='off';
 const setVol=()=>{if(out)out.gain.value=((+saved('volume')||50)/100)**1.5};
 // Phones only allow sound after a tap, so this runs on every tap until it's awake
 function wake(){if(!sound)return null;try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createGain();out.connect(ac.createDynamicsCompressor()).connect(ac.destination);setVol();
@@ -562,7 +562,7 @@ async function use(w,body){   // body: {slot} for a saved card, or a whole card 
   if(state?.phase==='ready'&&await ask('Leave your battle?','Choosing another card ends the one you are in.',['Leave it','yes'],['Keep fighting','no'])!=='yes')return false;
   $('log').replaceChildren();state=await api(SIDE[w].path,body);$('sheet').open&&$('sheet').close();picking=null;finding=null;go('battle');return true}
 const enter=()=>{if(sound&&state.phase==='ready'){const{me,opp}=state;cry(me.card);setTimeout(()=>cry(opp.card),1100)}};
-$('fightBtn').onclick=guard(async()=>{if(!saved('sound'))setSound(await ask('Turn the sound on?','You can change it at any time with the speaker at the top.',['Sound on','on'],['Keep it quiet',''])==='on');$('log').replaceChildren();state=await api('/api/fight',{});drawBattle();scrollTo(0,0);enter()});
+$('fightBtn').onclick=guard(async()=>{$('log').replaceChildren();state=await api('/api/fight',{});drawBattle();scrollTo(0,0);enter()});
 
 // How even is it? Play the match many times, with both sides choosing the way the board does.
 // Same rules as opponentTurn() and strike() in card-battle.ino.
@@ -694,6 +694,10 @@ const ping=()=>{if(!document.hidden)fetch('/api/ping',{cache:'no-store'}).catch(
 document.addEventListener('visibilitychange',()=>{ping();if(!document.hidden&&!busy&&tab==='battle')guard(refresh)()});
 go('battle');
 setTimeout(()=>{try{if(!localStorage.cardList)cardList().catch(()=>{})}catch{}},4000);   // have the card list ready before it's needed
-document.head.append(el('link',{rel:'stylesheet',href:'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap'}));
+// The pixel lettering comes from Google. Keep a copy, so next time it's there from the start (see the top of the page)
+if(!saved('fonts')){const href='https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap';document.head.append(el('link',{rel:'stylesheet',href}));
+  setTimeout(async()=>{try{const css=await(await fetch(href)).text(),faces=css.match(/@font-face\s*{[^}]*}/g).filter(f=>/U\+0000-00FF/i.test(f));
+    const own=await Promise.all(faces.map(async f=>{const url=f.match(/url\(([^)]+)\)/)[1],b=await(await fetch(url)).blob();return f.replace(url,await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)}))}));
+    if(own.length===2)keep('fonts',own.join('\n'))}catch(e){console.warn('Lettering not kept',e)}},2500)}
 </script></body></html>
 )=====";

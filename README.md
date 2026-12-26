@@ -12,12 +12,15 @@ It started on Christmas Day 2026, with a young cousin who loves Pokémon and a
 [Barcode Battler](https://en.wikipedia.org/wiki/Barcode_Battler) spotted in a charity shop. The first battle was won
 that evening.
 
-- **Find any card** by typing its name. It copes with spelling mistakes
+- **Any of 21,000 real cards** from the Pokémon Trading Card Game. Type a name, and it copes with spelling mistakes
 - **Real attacks:** damage, energy costs, weakness, sleep, poison and coin flips, read from the card
 - **Fair fights:** your phone plays the match 300 times first, to find a rival you could beat
 - **Two screens in step,** with an effect for each of the 11 types, and sounds
-- **Keeps up to 1,600 cards** on the board, with their wins, losses and value
-- **No app, no account and no cloud.** The board serves the whole game to your phone's browser
+- **See what your collection is worth.** Every card shows its current price, with a running total. It's a guide, not a
+  valuation, because condition makes a big difference
+- **Keeps up to 1,600 cards** on the board, with their wins and losses
+- **No app, no account, no paywall.** The board is both your rival and the host: it serves the whole game to your
+  phone's browser. Your phone needs the internet to look up new cards and prices, but battles between saved cards work without it
 
 ## What you need
 

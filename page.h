@@ -6,7 +6,8 @@
 #pragma once
 #include <pgmspace.h>
 
-const char PAGE_HTML[] PROGMEM = R"=====(<!DOCTYPE html>
+// After changing this file run: node tools/pack-page.js
+constexpr char PAGE_HTML[] PROGMEM = R"=====(<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c8c4bd"><title>Card Battle</title>

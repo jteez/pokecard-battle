@@ -29,8 +29,9 @@
 #include <Adafruit_SSD1306.h>
 #include <ArduinoJson.h>
 #include "page.h"
+#include "page_gz.h"
 
-#define FW_VERSION "0.7.3"
+#define FW_VERSION "0.7.4"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -1180,7 +1181,7 @@ void serialTick() {
 bool sendAll(const char* data, size_t len) {
   WiFiClient client = server.client();
   unsigned long quiet = millis();
-  char chunk[256];
+  char chunk[536];                                  // one full packet: fewer packets, fewer to lose
   for (size_t done = 0; done < len;) {
     size_t n = min(min(len - done, sizeof(chunk)), (size_t)client.availableForWrite());
     if (n) {
@@ -1208,6 +1209,15 @@ void sendJson(int code, const String& j) {
   server.sendHeader("Cache-Control", "no-store");
   sendReply(code, "application/json", j.c_str(), j.length());
 }
+
+// The page goes out squashed, unless page.h has changed since tools/pack-page.js last ran
+constexpr uint32_t pageSum(const char* s, size_t n) {
+  uint32_t h = 2166136261u;
+  for (size_t i = 0; i < n; i++) h = (h ^ (uint8_t)s[i]) * 16777619u;
+  return h;
+}
+constexpr uint32_t PAGE_SUM = pageSum(PAGE_HTML, sizeof(PAGE_HTML) - 1);
+constexpr bool PAGE_PACKED = PAGE_SUM == PAGE_GZ_SOURCE;
 
 // One piece of a reply whose length isn't known in advance
 void sendPiece(const String& s) {
@@ -1414,17 +1424,20 @@ void handleListCards() {
   server.sendHeader("Cache-Control", "no-store");
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");
-  sendPiece("{\"cards\":[");
+  String j;                                         // sent about 1 KB at a time
+  j.reserve(2600);
+  j = "{\"cards\":[";
   int sent = 0, s = from;
   for (; s < MAX_CARDS && sent < n; s++) {
     if (!slotKey[s] || !readSlot(s, work)) continue;
-    sendPiece((sent ? "," : "") + cardJson(work, s, sprites));
-    sent++;
+    if (sent++) j += ',';
+    j += cardJson(work, s, sprites);
+    if (j.length() > 1000) { sendPiece(j); j = ""; }
     yield();
   }
   int next = -1;
   for (; s < MAX_CARDS; s++) if (slotKey[s]) { next = s; break; }
-  sendPiece("],\"next\":" + String(next) + "}");
+  sendPiece(j + "],\"next\":" + String(next) + "}");
   server.sendContent("");
 }
 
@@ -1476,8 +1489,18 @@ void handleClearCards() {
 
 void handleRoot() {
   if (onHotspot()) { sendSetupPage(); return; }   // no internet on the hotspot, so no game there
+  // The phone keeps its copy and asks each time whether it's still the latest one
+  char tag[12];
+  snprintf(tag, sizeof(tag), "\"%08x\"", PAGE_SUM);
   server.sendHeader("Cache-Control", "no-cache");
-  sendReply(200, "text/html", PAGE_HTML, strlen_P(PAGE_HTML));
+  server.sendHeader("ETag", tag);
+  if (server.header("If-None-Match").indexOf(tag) >= 0) { server.send(304, "text/html", ""); return; }
+  if (PAGE_PACKED) {                                // every phone browser can unpack this
+    server.sendHeader("Content-Encoding", "gzip");
+    sendReply(200, "text/html", (const char*)PAGE_GZ, sizeof(PAGE_GZ));
+  } else {
+    sendReply(200, "text/html", PAGE_HTML, sizeof(PAGE_HTML) - 1);
+  }
 }
 
 void handleNotFound() {
@@ -1597,6 +1620,7 @@ void setup() {
     if (url != "/api/ping") Serial.printf("%s %s (%u bytes free)\n", method.c_str(), url.c_str(), ESP.getFreeHeap());
     return ESP8266WebServer::CLIENT_REQUEST_CAN_CONTINUE;
   });
+  server.collectHeaders("If-None-Match");
   server.begin();
 }
 

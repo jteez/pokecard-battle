@@ -31,7 +31,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.7.4"
+#define FW_VERSION "0.8.0"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -74,7 +74,17 @@ const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define MAX_CARDS       1600
 #define CARD_MAGIC      0xCA4D0001
 
-enum AttackKind { KIND_FIXED = 0, KIND_PLUS = 1, KIND_TIMES = 2, KIND_HEAL = 3 };
+enum AttackKind { KIND_FIXED = 0, KIND_PLUS = 1, KIND_TIMES = 2, KIND_SPECIAL = 3 };
+
+// What an attack without a damage number does. The phone works it out from the card's text, so this
+// list matches special() in page.h. The order matters: 3-6 cost the other side a turn, 7-8 hurt it every turn.
+enum Effect { EF_UNKNOWN, EF_HEAL, EF_ENERGY, EF_ASLEEP, EF_PARALYSED, EF_CONFUSED, EF_BLOCKED, EF_POISONED, EF_BURNED };
+
+struct Special {
+  uint8_t effect;    // Effect. Cards saved before 0.8.0 have 0, and heal
+  uint8_t flip;      // 1 = only works on heads
+  uint16_t amount;   // HP healed, energy gained, or HP lost each turn
+};
 
 struct Attack {
   char name[28];
@@ -101,6 +111,7 @@ struct CardBody {
   char type[12], weakType[12], resType[12];
   Attack attacks[MAX_ATTACKS];
   uint8_t sprite[SPRITE_BYTES];
+  Special specials[MAX_ATTACKS];    // new fields go at the end, so older cards still load
 };
 
 struct Card : CardBody {
@@ -113,6 +124,9 @@ struct Fighter {
   bool in;
   int hp;
   int energy;
+  uint8_t miss;      // 1 = misses its next turn, 2 = has just missed one, so it can't miss another yet
+  int hurt;          // HP it loses every turn, from poison or a burn
+  bool burning;      // a burn can heal by itself
 };
 
 struct Blow {        // what one side did in its turn
@@ -121,7 +135,11 @@ struct Blow {        // what one side did in its turn
   int damage, heal;
   int roll;          // KIND_PLUS: 1 heads / 0 tails; KIND_TIMES: number of hits; -1 = no luck involved
   bool weak, resist;
-  bool selfOnly;     // a healing move
+  bool selfOnly;     // healing, or gaining energy
+  uint8_t effect;    // what an attack without damage did
+  bool worked;       // false = tails, or it made no difference
+  bool missed;       // no move at all: asleep, paralysed and so on
+  int amount;
 };
 
 enum Fx { FX_HIT, FX_GRASS, FX_FIRE, FX_WATER, FX_BOLT, FX_PSYCHIC, FX_FIGHT, FX_DARK, FX_METAL, FX_FAIRY,
@@ -171,7 +189,7 @@ unsigned long pickedAtMs = 0;    // when a card was last chosen for the next bat
 uint32_t totalPence = 0;
 bool storageOk = false;
 
-#define MAX_SCENES 8
+#define MAX_SCENES 12
 Scene scenes[MAX_SCENES];
 int sceneCount = 0, sceneNow = 0;
 unsigned long sceneStart = 0;
@@ -385,7 +403,9 @@ String cardJson(const Card& c, int slot, bool withSprite) {
   for (int i = 0; i < c.attackCount && i < MAX_ATTACKS; i++) {
     const Attack& a = c.attacks[i];
     if (i) j += ",";
-    j += "{\"name\":\"" + jsonEsc(a.name) + "\",\"cost\":" + String(a.cost) + ",\"kind\":" + String(a.kind) + ",\"damage\":" + String(a.damage) + "}";
+    j += "{\"name\":\"" + jsonEsc(a.name) + "\",\"cost\":" + String(a.cost) + ",\"kind\":" + String(a.kind) + ",\"damage\":" + String(a.damage);
+    if (!a.damage) j += ",\"effect\":" + String(c.specials[i].effect) + ",\"flip\":" + String(c.specials[i].flip) + ",\"amount\":" + String(c.specials[i].amount);
+    j += "}";
   }
   j += "]";
   if (withSprite) {
@@ -426,7 +446,13 @@ bool cardFromJson(JsonObjectConst j, Card& c, String& err) {
     copyText(a.name, sizeof(a.name), m["name"] | "Attack");
     a.cost = constrain(m["cost"] | 0, 0, MAX_ENERGY);
     a.damage = constrain(m["damage"] | 0, 0, 999);
-    a.kind = a.damage ? constrain(m["kind"] | 0, 0, 2) : KIND_HEAL;
+    a.kind = a.damage ? constrain(m["kind"] | 0, 0, 2) : KIND_SPECIAL;
+    Special& x = c.specials[c.attackCount - 1];
+    if (!a.damage) {
+      x.effect = constrain(m["effect"] | 0, 0, EF_BURNED);
+      x.flip = (m["flip"] | 0) ? 1 : 0;
+      x.amount = constrain(m["amount"] | 0, 0, 999);
+    }
   }
   const char* hex = j["sprite"] | "";
   if (*hex && !hexToBytes(hex, c.sprite, SPRITE_BYTES)) { err = "The sprite must be 576 hex digits"; return false; }
@@ -440,7 +466,8 @@ bool cardFromJson(JsonObjectConst j, Card& c, String& err) {
 // - Each side gets 1 energy a turn. An attack uses up the energy it costs.
 // - Charging skips the attack for 1 extra energy.
 // - "30+" attacks flip a coin for a bonus. "20x" attacks hit 1 to 3 times.
-// - Attacks with no damage on the card heal instead.
+// - Attacks with no damage number do what the card says: heal, gain energy, make the other side miss
+//   a turn, or hurt it every turn. If that needs a deck or a bench, they gain a little energy.
 bool canFight(const Card& c) {
   if (!c.hp) return false;
   for (int i = 0; i < c.attackCount; i++) if (c.attacks[i].damage) return true;
@@ -451,6 +478,7 @@ bool canFight(const Card& c) {
 void freshCards() {
   me.hp = me.in ? me.c.hp : 0; opp.hp = opp.in ? opp.c.hp : 0;
   me.energy = 1; opp.energy = 0;    // the board gets its first energy when its turn starts
+  for (Fighter* f : { &me, &opp }) { f->miss = 0; f->hurt = 0; f->burning = false; }
   shownMeHp = me.hp; shownOppHp = opp.hp;
 }
 
@@ -461,6 +489,48 @@ Blow charge(Fighter& a) {
   return b;
 }
 
+void special(Fighter& a, Fighter& d, const Attack& m, const Special& x, Blow& b) {
+  b.effect = x.effect ? x.effect : EF_HEAL;
+  b.selfOnly = b.effect <= EF_ENERGY;
+  b.amount = x.amount;
+  b.worked = true;
+  if (x.flip) { b.roll = random(2); b.worked = b.roll; }
+  if (!b.worked) return;
+  if (b.effect == EF_HEAL) {
+    int full = a.c.hp, before = a.hp;
+    int heal = x.amount ? x.amount : max(10, full * max((int)m.cost, 1) / 100 * 10);   // unknown: a tenth for each energy
+    a.hp = min(full, a.hp + heal);
+    b.heal = a.hp - before;
+  } else if (b.effect == EF_ENERGY) {
+    int before = a.energy;
+    a.energy = min(a.energy + (int)x.amount, MAX_ENERGY);
+    b.amount = a.energy - before;
+  } else if (b.effect <= EF_BLOCKED) {
+    if (d.miss) b.worked = false; else d.miss = 1;
+  } else if (d.hurt >= (int)x.amount) {
+    b.worked = false;                              // already as bad as this
+  } else {
+    d.hurt = x.amount; d.burning = b.effect == EF_BURNED;
+  }
+}
+
+// Asleep, paralysed and so on: no move, but it still gains its energy
+Blow missTurn(Fighter& a) {
+  Blow b = {};
+  b.missed = true; b.roll = -1;
+  a.miss = 2;
+  a.energy = min(a.energy + 1, MAX_ENERGY);
+  return b;
+}
+
+// Poison and burns hurt at the end of a turn. A burn has an even chance of healing afterwards.
+int suffer(Fighter& a) {
+  int was = a.hp;
+  a.hp = max(0, a.hp - a.hurt);
+  if (a.burning && random(2)) { a.hurt = 0; a.burning = false; }
+  return was - a.hp;
+}
+
 Blow strike(Fighter& a, Fighter& d, int i) {
   Blow b = {};
   b.roll = -1;
@@ -468,14 +538,7 @@ Blow strike(Fighter& a, Fighter& d, int i) {
   strlcpy(b.name, m.name, sizeof(b.name));
   a.energy -= m.cost;
 
-  if (m.kind == KIND_HEAL) {        // a tenth of full HP for each energy spent, in tens
-    int full = a.c.hp, share = full * max((int)m.cost, 1) / 10;
-    int before = a.hp;
-    a.hp = min(full, a.hp + max(10, share / 10 * 10));
-    b.heal = a.hp - before;
-    b.selfOnly = true;
-    return b;
-  }
+  if (!m.damage) { special(a, d, m, a.c.specials[i], b); return b; }
 
   int dmg = m.damage;
   if (m.kind == KIND_PLUS) {
@@ -500,13 +563,22 @@ Blow strike(Fighter& a, Fighter& d, int i) {
   return b;
 }
 
+// Would this attack be wasted? Healing at full health, for example
+bool pointless(const Fighter& a, const Fighter& d, const Special& x) {
+  if (x.effect <= EF_HEAL) return a.hp == a.c.hp;
+  if (x.effect == EF_ENERGY) return a.energy >= MAX_ENERGY - 1;
+  if (x.effect <= EF_BLOCKED) return d.miss;
+  return d.hurt >= (int)x.amount;
+}
+
 // The board's turn: a random attack it can afford. Sometimes it saves up for a bigger one.
 Blow opponentTurn() {
   opp.energy = min(opp.energy + 1, MAX_ENERGY);
+  opp.miss = 0;
   int can[MAX_ATTACKS], n = 0, best = 0, later = 0;
   for (int i = 0; i < opp.c.attackCount; i++) {
     const Attack& a = opp.c.attacks[i];
-    if (a.kind == KIND_HEAL && opp.hp == opp.c.hp) continue;   // nothing to heal
+    if (!a.damage && pointless(opp, me, opp.c.specials[i])) continue;
     if (a.cost <= opp.energy) { can[n++] = i; best = max(best, (int)a.damage); }
     else later = max(later, (int)a.damage);
   }
@@ -1236,7 +1308,7 @@ bool readBody(JsonDocument& doc) {
 
 String fighterJson(const Fighter& f, bool withSprite) {
   if (!f.in) return "null";
-  return "{\"hp\":" + String(f.hp) + ",\"energy\":" + String(f.energy) + ",\"card\":" + cardJson(f.c, -1, withSprite) + "}";
+  return "{\"hp\":" + String(f.hp) + ",\"energy\":" + String(f.energy) + ",\"hurt\":" + String(f.hurt) + ",\"burn\":" + String(f.burning ? "true" : "false") + ",\"card\":" + cardJson(f.c, -1, withSprite) + "}";
 }
 
 // GET /api/state?lite=1 leaves the sprites out, for a phone that already has them
@@ -1307,13 +1379,13 @@ void handleFight() {
 }
 
 String blowText(const String& who, const Blow& b) {
-  return who + (b.charge ? " saves up energy" : b.selfOnly ? " heals" : " attacks!");
+  return who + (b.missed ? " can't move!" : b.charge ? " saves up energy" : b.effect == EF_ENERGY ? " powers up" : b.selfOnly ? " heals" : " attacks!");
 }
 
-String blowTitle(const Blow& b) { return b.charge ? String("Charging") : oledText(b.name); }
+String blowTitle(const Blow& b) { return b.missed ? String("Misses a turn") : b.charge ? String("Charging") : oledText(b.name); }
 
 int fxOf(const Fighter& a, const Blow& b) {
-  return b.charge ? FX_CHARGE : b.selfOnly ? FX_HEAL : fxFor(a.c.type);
+  return b.charge || b.effect == EF_ENERGY ? FX_CHARGE : b.selfOnly ? FX_HEAL : fxFor(a.c.type);
 }
 
 // One side's move: say it, play the effect, then show the result. Charging and healing land on the
@@ -1322,6 +1394,11 @@ void addBlow(const Fighter& a, const Blow& b, bool byMe, int hpFrom, int hpTo) {
   bool self = b.charge || b.selfOnly, onMe = byMe == self;
   int fx = fxOf(a, b), len = self ? MS_FX + MS_BLOW : MS_FX;
   String text = blowText(oledText(a.c.name), b), title = blowTitle(b);
+  if (b.missed) {
+    addScene(SC_SAY, MS_FX, 0, 0, text, title);
+    scenes[sceneCount - 1].mine = byMe;
+    return;
+  }
   addScene(SC_SAY, MS_SAY, 0, 0, text, title);
   if (!self) scenes[sceneCount - 1].icon = fx;       // attack effects are in type order
   addScene(SC_FX, MS_FX, 0, 0, text, title);
@@ -1333,6 +1410,16 @@ void addBlow(const Fighter& a, const Blow& b, bool byMe, int hpFrom, int hpTo) {
 
 String resultText(const Blow& b) {
   if (b.charge) return "+1 energy";
+  if (b.effect && !b.worked) return b.roll == 0 ? "Tails! No effect" : "No effect";
+  switch (b.effect) {
+    case EF_ENERGY:    return "+" + String(b.amount) + " energy";
+    case EF_ASLEEP:    return "Fell asleep!";
+    case EF_PARALYSED: return "Paralysed!";
+    case EF_CONFUSED:  return "Confused!";
+    case EF_BLOCKED:   return "Blocked!";
+    case EF_POISONED:  return "Poisoned!";
+    case EF_BURNED:    return "Burned!";
+  }
   if (b.heal) return "Healed " + String(b.heal);
   if (!b.damage) return "No effect";
   String s = "-" + String(b.damage) + " HP";
@@ -1341,10 +1428,13 @@ String resultText(const Blow& b) {
   return s;
 }
 
+// Ends with both sides' HP and energy after the move, the player's first
 String blowJson(const Blow& b) {
   return "{\"charge\":" + String(b.charge ? "true" : "false") + ",\"name\":\"" + jsonEsc(b.name) + "\",\"damage\":" + String(b.damage) +
          ",\"heal\":" + String(b.heal) + ",\"roll\":" + String(b.roll) + ",\"weak\":" + String(b.weak ? "true" : "false") +
-         ",\"resist\":" + String(b.resist ? "true" : "false") + ",\"selfOnly\":" + String(b.selfOnly ? "true" : "false") + "}";
+         ",\"resist\":" + String(b.resist ? "true" : "false") + ",\"selfOnly\":" + String(b.selfOnly ? "true" : "false") +
+         ",\"effect\":" + String(b.effect) + ",\"worked\":" + String(b.worked ? "true" : "false") + ",\"missed\":" + String(b.missed ? "true" : "false") + ",\"amount\":" + String(b.amount) +
+         ",\"hp\":[" + String(me.hp) + "," + String(opp.hp) + "],\"en\":[" + String(me.energy) + "," + String(opp.energy) + "]}";
 }
 
 // Body: {"attack":0} or {"charge":true}. The whole turn is worked out and answered at once; the
@@ -1369,19 +1459,31 @@ void handleAttack() {
 
   clearScenes();
   int oppWas = opp.hp, meWas = me.hp;
+  if (me.miss == 2) me.miss = 0;
   Blow mine = wantCharge ? charge(me) : strike(me, opp, i);
   int meAfterMine = me.hp;
+  String mineJson = blowJson(mine), theirJson = "null", extraJson = "null";
   if (mine.charge || mine.selfOnly) addBlow(me, mine, true, meWas, me.hp);
   else addBlow(me, mine, true, oppWas, opp.hp);
 
-  Blow theirs = {};
-  bool countered = opp.hp > 0;
-  if (countered) {
-    int oppBefore = opp.hp;
-    theirs = opponentTurn();
-    if (theirs.charge || theirs.selfOnly) addBlow(opp, theirs, false, oppBefore, opp.hp);
-    else addBlow(opp, theirs, false, meAfterMine, me.hp);
-    if (me.hp > 0) me.energy = min(me.energy + 1, MAX_ENERGY);
+  if (opp.hp > 0) {
+    bool missed = opp.miss == 1;
+    for (int go = 0; go < 2; go++) {                 // a second go only if the player has to miss a turn
+      int oppBefore = opp.hp, meBefore = me.hp;
+      Blow theirs = missed && !go ? missTurn(opp) : opponentTurn();
+      if (me.hp > 0) me.energy = min(me.energy + 1, MAX_ENERGY);
+      (go ? extraJson : theirJson) = blowJson(theirs);
+      if (theirs.charge || theirs.selfOnly) addBlow(opp, theirs, false, oppBefore, opp.hp);
+      else addBlow(opp, theirs, false, meBefore, me.hp);
+      if (me.miss != 1 || me.hp <= 0) break;
+      me.miss = 2;
+    }
+  }
+  int oppHurt = 0, meHurt = 0;
+  if (opp.hp > 0 && me.hp > 0) {
+    bool oppBurn = opp.burning, meBurn = me.burning;
+    if ((oppHurt = suffer(opp))) addScene(SC_OPP_HP, MS_BLOW, opp.hp + oppHurt, opp.hp, String(oppBurn ? "Burn! -" : "Poison! -") + String(oppHurt) + " HP");
+    if (opp.hp > 0 && (meHurt = suffer(me))) addScene(SC_ME_HP, MS_BLOW, me.hp + meHurt, me.hp, String(meBurn ? "Burn! -" : "Poison! -") + String(meHurt) + " HP");
   }
 
   if (opp.hp <= 0 || me.hp <= 0) {
@@ -1395,7 +1497,8 @@ void handleAttack() {
   j += ",\"playerEnergy\":" + String(me.energy) + ",\"opponentEnergy\":" + String(opp.energy);
   j += ",\"defeated\":" + String(opp.hp <= 0 ? "true" : "false") + ",\"over\":" + String(phase == PH_OVER ? "true" : "false");
   j += ",\"won\":" + String(phase == PH_OVER && iWon ? "true" : "false");
-  j += ",\"attack\":" + blowJson(mine) + ",\"counterAttack\":" + (countered ? blowJson(theirs) : String("null")) + "}";
+  j += ",\"attack\":" + mineJson + ",\"counterAttack\":" + theirJson + ",\"extraAttack\":" + extraJson;
+  j += ",\"hurt\":[" + String(meHurt) + "," + String(oppHurt) + "]}";
   turnNo++;
   lastReply = j;
   sendJson(200, j);

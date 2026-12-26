@@ -27,8 +27,8 @@ const findSlot = c => slots.findIndex(s => s && s.id === c.id && s.variant === c
 const start = () => {
   if (me) { me.hp = me.card.hp; me.energy = 1; }
   if (opp) { opp.hp = opp.card.hp; opp.energy = 0; }
-  phase = me && opp ? 'ready' : 'idle';
 };
+const fight = () => { if (!me || !opp) fail(409, 'Pick both cards first'); start(); phase = 'ready'; return state(); };
 const charge = a => { a.energy = Math.min(a.energy + 1, MAX_ENERGY); return { charge: true, name: '', damage: 0, heal: 0, roll: -1, weak: false, resist: false, selfOnly: false }; };
 function strike(a, d, i) {
   const m = a.card.attacks[i], b = { charge: false, name: m.name, damage: 0, heal: 0, roll: -1, weak: false, resist: false, selfOnly: m.kind === HEAL };
@@ -76,7 +76,9 @@ const routes = {
   'POST /api/cards/clear': j => { if (j.confirm !== 'delete all cards') fail(400, 'Not confirmed'); slots = []; return { slot: -1, ...totals() }; },
   'POST /api/set-opponent': j => set(j, c => opp = { hp: 0, energy: 0, card: c }),
   'POST /api/set-player': j => set(j, c => me = { hp: 0, energy: 0, card: c }),
-  'POST /api/rematch': () => { if (me && opp) start(); return state(); },
+  'POST /api/fight': fight,
+  'POST /api/clear': j => { if (j.side === 'me') me = null; else opp = null; start(); phase = 'idle'; return state(); },
+  'POST /api/rematch': fight,
   'POST /api/reset': () => { me = opp = null; phase = 'idle'; return state(); },
   'POST /api/player-attack': j => {
     if (phase !== 'ready') fail(409, phase === 'over' ? 'The battle is over' : 'Pick both cards first');
@@ -97,7 +99,7 @@ function set(j, put) {
   const c = Number.isInteger(j.slot) && j.slot >= 0 ? slots[j.slot] && { ...slots[j.slot] } : clean(j);
   if (!c) fail(400, "That card isn't in the collection");
   if (!canFight(c)) fail(400, "That card can't fight: it has no HP or no attacks");
-  put(c); start(); return state();
+  put(c); start(); phase = 'idle'; return state();
 }
 
 http.createServer((req, res) => {

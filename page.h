@@ -53,6 +53,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pix
 .tile b{font-weight:400;font-size:20px}
 .tile .val{background:var(--ink);color:var(--pale);width:max-content;padding:1px 6px;margin-top:3px}
 
+.slots{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:7px;align-items:stretch;margin-bottom:12px}
+.vs{align-self:center;font:12px/1 var(--big)}
+.slot{border:3px solid var(--ink);padding:8px 7px;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;min-width:0;min-height:236px;line-height:1.1}
+.slot.empty{border-style:dashed;background:none;justify-content:center;font-size:20px}.slot.empty b{font:34px/1.2 var(--big)}
+.slot small{font-size:17px}.slot canvas.pal{width:100px;height:100px}#sM canvas.pal{scale:-1 1}
+.slot strong{font-weight:400;font-size:21px;overflow-wrap:anywhere}.slot .row{width:100%;margin-top:auto;gap:5px}
+.mini{background:none;border:2px solid var(--ink);padding:5px 4px;min-height:38px;font-size:18px}
+.btn.big{font:14px/1 var(--big);min-height:58px}
+.picking{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--ink);color:var(--pale);padding:6px 10px;margin-bottom:12px}.picking .link{color:inherit;padding:4px 0}
 .scene{display:grid;gap:10px}
 .side{display:grid;grid-template-columns:1fr 112px;gap:10px;align-items:end}
 .side.me{grid-template-columns:112px 1fr}
@@ -114,18 +123,18 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
 <nav aria-label="Main"><button data-go="battle">Battle</button><button data-go="cards">Cards</button><button data-go="more" class="apart">More</button></nav>
 <div class="bezel"><main>
 
+<div class="picking" id="pickBar" hidden><span id="pickText"></span><button class="link" id="pickStop">Cancel</button></div>
 <section id="t-battle">
  <div id="noBattle"><h2>Set up a battle</h2>
-  <p id="needs"></p>
-  <div class="stack"><button class="btn" data-go="add">Add a card</button>
-  <button class="btn alt" data-go="cards">Pick from my cards</button>
-  <button class="btn alt" id="randomOpp">Random opponent</button></div></div>
+  <div class="slots"><div id="sM"></div><div class="vs" aria-hidden="true">VS</div><div id="sO"></div></div>
+  <button class="btn big" id="fightBtn">Fight!</button>
+  <p id="needs" style="margin:10px 0 0;text-align:center" aria-live="polite"></p></div>
  <div id="fight" class="scene" hidden>
   <div class="side opp"><div class="box"><div class="who"><b id="oName"></b><button class="typ" id="oType"></button></div><div class="bar"><i id="oBar"></i></div><div class="nums"><span id="oHp"></span><span class="pips" id="oEn"></span></div><div class="chips" id="oWhy"></div></div><div class="pv"><canvas id="oPic" width="50" height="50"></canvas><canvas id="oFx" width="50" height="50"></canvas></div></div>
   <div class="side me"><div class="pv"><canvas id="mPic" width="50" height="50"></canvas><canvas id="mFx" width="50" height="50"></canvas></div><div class="box"><div class="who"><b id="mName"></b><button class="typ" id="mType"></button></div><div class="bar"><i id="mBar"></i></div><div class="nums"><span id="mHp"></span><span class="pips" id="mEn"></span></div><div class="chips" id="mWhy"></div></div></div>
   <div class="say" id="say" aria-live="polite"></div>
   <div class="moves" id="moves"></div>
-  <div class="row" id="after" hidden><button class="btn" id="again">Rematch</button><button class="btn alt" id="newBattle">New battle</button></div>
+  <div class="stack" id="after" hidden><button class="btn" id="again">Rematch</button><button class="btn alt" id="newOpp">New opponent</button><button class="btn alt" id="newBattle">New battle</button></div>
   <div class="drops"><details><summary>Symbols</summary><div class="legend" id="legend"></div></details>
   <details><summary>How to play</summary><ul>
    <li>Get the other Pok&eacute;mon's HP down to 0 to win.</li>
@@ -165,6 +174,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
  <h2 style="margin-top:20px">Prices</h2><p>Prices are Cardmarket's typical selling price, turned into pounds. Condition and grading can change the value a lot.</p>
  <button class="btn alt" id="reprice">Update all prices</button>
  <h2 style="margin-top:20px">Battle</h2><label class="tick"><input type="checkbox" id="hints">Show weak, resists and real damage</label>
+ <label for="pool" style="margin-top:10px">Random cards come from</label><select id="pool"><option value="all">All cards</option><option value="mine">Only my cards</option></select>
  <h2 style="margin-top:20px">Board</h2><p id="info"></p><a href="/setup" style="color:inherit">Change Wi-Fi</a>
 </section>
 </main></div>
@@ -286,11 +296,14 @@ function showWorth(){
   if(tab==='battle'&&(state?.me||state?.opp))worth('On the table',(state.me?.card.pence||0)+(state.opp?.card.pence||0));
   else worth('Collection',state?state.totalPence:null)}
 let addFrom='cards';   // where to go back to after adding a card
-function go(t){if(t==='add'&&tab!=='add')addFrom=tab;tab=t;for(const s of['battle','add','cards','more'])$('t-'+s).hidden=s!==t;
+let picking=null;      // 'm' or 'o' while choosing a card for that side
+function go(t){if(t==='add'&&tab!=='add')addFrom=tab;tab=t;if(t==='battle'||t==='more')picking=null;
+  $('pickBar').hidden=!picking;if(picking)$('pickText').textContent=picking==='m'?'Choosing your card':"Choosing the board's card";
+  for(const s of['battle','add','cards','more'])$('t-'+s).hidden=s!==t;
   const at=t==='add'?addFrom:t;document.querySelectorAll('nav button').forEach(b=>b.dataset.go===at?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   scrollTo(0,0);showWorth();if(t==='cards')guard(loadCards)();if(t==='battle'&&!busy)guard(refresh)();if(t==='more')guard(async()=>{await refresh();
     $('info').textContent=state.storage?`${state.count} of ${state.max} cards stored. Version ${state.fw}. On for ${Math.floor(state.uptime/60)} min, Wi-Fi signal ${state.signal>-60?'good':state.signal>-72?'fair':'weak'} (${state.signal}), ${state.wifiDrops} drop-outs, lowest power ${(state.mvMin/1000).toFixed(2)} V. Last start: ${state.started}.`:'The board has nowhere to store cards. Set Flash Size to 4MB (FS:2MB) and upload again.'})()}
-$('back').onclick=()=>go(addFrom);
+$('back').onclick=()=>go(addFrom);$('pickStop').onclick=()=>go('battle');
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 
 // ---- attack effects: the same shapes as fxShape in card-battle.ino, so change both together ----
@@ -350,6 +363,8 @@ function sym(type,tone){const s=SYMBOLS[FX.indexOf(type)];if(!s)return null;
 
 // ---- match-ups ----
 const hintsOn=()=>{try{return localStorage.hints!=='off'}catch{return true}};
+const poolMine=()=>{try{return localStorage.pool==='mine'}catch{return false}};
+$('pool').value=poolMine()?'mine':'all';$('pool').onchange=e=>{try{localStorage.pool=e.target.value}catch{}};
 $('hints').checked=hintsOn();$('hints').onchange=e=>{try{localStorage.hints=e.target.checked?'on':'off'}catch{}};
 // What n damage becomes against this card. Same order as strike() on the board.
 function against(d,type,n){if(!type)return n;if(d.weakVal&&d.weakType===type)n=d.weakMul?n*d.weakVal:n+d.weakVal;if(d.resVal&&d.resType===type)n=Math.max(0,n-d.resVal);return n}
@@ -371,15 +386,14 @@ async function refresh(){state=await api('/api/state');drawBattle();showWorth()}
 const pips=n=>n?'\u25cf'.repeat(n):'no energy';
 function setHp(w,hp){const full=state[w==='o'?'opp':'me'].card.hp;$(w+'Bar').style.width=100*hp/full+'%';$(w+'Hp').textContent=`${hp}/${full}`}
 function drawBattle(){
-  const{me,opp,phase}=state,on=!!(me&&opp);$('noBattle').hidden=on;$('fight').hidden=!on;
-  if(!on){$('needs').textContent=opp?`${opp.card.name} is waiting. Now pick your own card.`:me?`${me.card.name} is ready. Now pick an opponent for the board.`:'Pick one card for the board to play and one for you.';$('randomOpp').hidden=!!opp;return}
+  const{me,opp,phase}=state,on=phase!=='idle';$('noBattle').hidden=on;$('fight').hidden=!on;if(!on)return drawSlots();
   for(const[w,f]of[['o',opp],['m',me]]){$(w+'Name').textContent=f.card.name;setHp(w,f.hp);$(w+'En').textContent=pips(f.energy);$(w+'Pic').classList.toggle('gone',f.hp<=0);drawScene($(w+'Pic'),fromHex(f.card.sprite));
     const foe=w==='o'?me:opp,s=sym(f.card.type);$(w+'Type').replaceChildren(...(s?[s]:[]));$(w+'Type').onclick=()=>toast(`${f.card.name} is a ${f.card.type} type.`);$(w+'Why').replaceChildren(...chips(f.card,foe.card))}
   drawLegend(opp.card,me.card);
   if(phase==='over')$('say').textContent=state.won?`${opp.card.name} is out. You win!`:`${me.card.name} is out. ${opp.card.name} wins!`;
   else if(!busy)$('say').textContent=`What will ${me.card.name} do?`;
   drawMoves()}
-function drawMoves(){const{me,opp,phase}=state;$('after').hidden=phase!=='over'||busy;$('moves').hidden=phase==='over'&&!busy;
+function drawMoves(){const{me,opp,phase}=state;$('after').hidden=phase!=='over'||busy;$('quit').hidden=phase==='over';$('moves').hidden=phase==='over'&&!busy;
   $('moves').replaceChildren(...me.card.attacks.map((a,i)=>{const poor=a.cost>me.energy;return el('button',{className:'move'+(poor?' poor':''),disabled:busy||poor,onclick:()=>act({attack:i})},a.name,
     poor?el('span',{className:'need'},`Needs ${a.cost}, have ${me.energy}`):null,el('small',{},el('span',{},a.cost?'\u25cf'.repeat(a.cost):'free'),damage(a,me.card,opp.card,poor)))}),
     el('button',{className:'move',disabled:busy,onclick:()=>act({charge:true})},'Charge',el('small',{},el('span',{},'free'),el('span',{},'+1 \u25cf'))))}
@@ -415,9 +429,56 @@ const act=guard(async body=>{
   }finally{busy=false;await refresh()}});
 $('again').onclick=guard(async()=>{$('log').replaceChildren();state=await api('/api/rematch',{});drawBattle()});
 $('newBattle').onclick=$('quit').onclick=guard(async()=>{if(busy)return;$('log').replaceChildren();state=await api('/api/reset',{});drawBattle();showWorth()});
-$('randomOpp').onclick=guard(async()=>{await loadCards();const can=mine.filter(fights);if(!can.length)return toast('Add some cards first, then I can pick one.');
-  await enter('/api/set-opponent',can[Math.floor(Math.random()*can.length)].slot)});
-async function enter(path,slot){$('log').replaceChildren();state=await api(path,{slot});$('sheet').open&&$('sheet').close();go('battle')}
+$('newOpp').onclick=guard(async()=>{if(busy)return;$('log').replaceChildren();state=await api('/api/clear',{side:'opp'});drawBattle();showWorth();await choose('o')});
+
+// ---- setting up: a card for each side, then Fight! ----
+// Teams (#4): each side becomes a list. The slot keeps showing the active card, with the rest in a small row under it.
+const SIDE={m:{path:'/api/set-player',key:'me',label:'Your card',title:'Choose your card'},o:{path:'/api/set-opponent',key:'opp',label:"The board's card",title:"Choose the board's card"}};
+let finding=null;   // side waiting for a random card
+function drawSlots(){
+  for(const w of['m','o']){const S=SIDE[w],f=state[S.key],foe=state[SIDE[w==='m'?'o':'m'].key];let box;
+    if(finding===w)box=el('div',{className:'slot empty'},el('small',{},S.label),'Finding a card...');
+    else if(!f)box=el('button',{className:'slot empty',onclick:guard(()=>choose(w))},el('small',{},S.label),el('b',{},'?'),'Choose');
+    else{const pic=el('canvas',{width:50,height:50,className:'pal'});drawScene(pic,fromHex(f.card.sprite));
+      box=el('div',{className:'slot'},el('small',{},S.label),pic,el('strong',{},f.card.name),el('span',{},sym(f.card.type),` HP ${f.card.hp}`),foe?el('div',{className:'chips',style:'justify-content:center;margin:0'},...chips(f.card,foe.card)):null,
+        el('div',{className:'row'},el('button',{className:'mini',onclick:guard(()=>choose(w))},'Change'),el('button',{className:'mini',onclick:guard(async()=>{state=await api('/api/clear',{side:S.key});drawBattle();showWorth()})},'Clear')))}
+    box.id=w==='m'?'sM':'sO';$(box.id).replaceWith(box)}
+  const{me,opp}=state;$('fightBtn').disabled=!(me&&opp)||!!finding;
+  $('needs').textContent=!me&&!opp?'Choose a card for each side.':!me?'Now choose your card.':!opp?"Now choose the board's card.":hintsOn()?forecast(me.card,opp.card):''}
+async function choose(w){
+  const S=SIDE[w],other=state[SIDE[w==='m'?'o':'m'].key],mineOnly=poolMine();
+  const how=await ask(S.title,mineOnly?'Random picks from your own cards. You can change that under More.':'Random picks from every Pok\u00e9mon card there is. It won\'t be added to yours.',['From my cards','deck'],
+    ...(other?[[`Random: a fair fight for ${other.card.name}`,'fair']]:[]),['Random: surprise me','any'],['Add a card','add'],['Cancel','']);
+  if(how==='deck'||how==='add'){picking=w;go(how==='deck'?'cards':'add')}
+  else if(how){finding=w;drawSlots();try{await use(w,await randomCard(how==='fair'?other.card:null,other?.card.id))}finally{finding=null;if(tab==='battle')await refresh()}}}
+async function use(w,body){   // body: {slot} for a saved card, or a whole card that isn't saved
+  if(state?.phase==='ready'&&await ask('Leave your battle?','Choosing another card ends the one you are in.',['Leave it','yes'],['Keep fighting','no'])!=='yes')return false;
+  $('log').replaceChildren();state=await api(SIDE[w].path,body);$('sheet').open&&$('sheet').close();picking=null;finding=null;go('battle');return true}
+$('fightBtn').onclick=guard(async()=>{$('log').replaceChildren();state=await api('/api/fight',{});drawBattle();scrollTo(0,0)});
+
+// How even is it? Play the match many times, with both sides choosing the way the board does.
+// Same rules as opponentTurn() and strike() in card-battle.ino.
+function playTurn(a,d){a.e=Math.min(8,a.e+1);const rnd=n=>Math.floor(Math.random()*n),can=[];let best=0,later=0;
+  for(const m of a.c.attacks){if(!m.damage&&a.hp===a.c.hp)continue;if(m.cost<=a.e){can.push(m);best=Math.max(best,m.damage)}else later=Math.max(later,m.damage)}
+  if(!can.length||(later>best&&rnd(100)<35)){a.e=Math.min(8,a.e+1);return}
+  const m=can[rnd(can.length)];a.e-=m.cost;if(!m.damage){a.hp=Math.min(a.c.hp,a.hp+Math.max(10,Math.floor(a.c.hp*Math.max(1,m.cost)/100)*10));return}
+  let n=m.damage;if(m.kind===1&&rnd(2))n+=Math.max(10,Math.floor((Math.floor(n/2)+9)/10)*10);if(m.kind===2)n*=1+rnd(3);d.hp-=against(d.c,a.c.type,n)}
+function odds(x,y,games=300){let won=0;for(let g=0;g<games;g++){const a={c:x,hp:x.hp,e:0},b={c:y,hp:y.hp,e:0};for(let t=0;t<120;t++){playTurn(a,b);if(b.hp<=0){won++;break}playTurn(b,a);if(a.hp<=0)break}}return won/games}
+const even=(a,b)=>1-2*Math.abs(odds(a,b)-.5);   // 1 = perfectly even, 0 = one side always wins
+const FAIR=.66;                                  // about one win in three, or better
+function forecast(a,b){const p=odds(a,b);return p>.88?`${a.name} should win easily.`:p>.66?`${a.name} has the edge.`:p<.12?`${a.name} is a huge underdog!`:p<.34?`${a.name} is the underdog.`:'This looks like a fair fight!'}
+const shuffle=a=>{for(let i=a.length;i>1;){const j=Math.floor(Math.random()*i--);[a[i],a[j]]=[a[j],a[i]]}return a};
+async function randomCard(target,skip){
+  if(poolMine()){await loadCards();const can=shuffle(mine.filter(c=>fights(c)&&c.id!==skip));if(!can.length)throw new Error('You need another card that can fight. Add one, or let random use all cards under More.');
+    if(!target)return{slot:can[0].slot};const rated=can.map(c=>({c,score:even(target,c)})).sort((a,b)=>b.score-a.score),near=rated.filter(r=>r.score>=FAIR);return{slot:shuffle(near.length?near:rated.slice(0,2))[0].c.slot}}
+  const all=await sets(),real=c=>c&&c.id!==skip&&all.has(setId(c.id));let best=null,list=null;
+  if(target)for(const wide of[.2,.45,1]){list=shuffle((await tcg(`cards?hp=gte:${Math.max(10,Math.floor(target.hp*(1-wide)/10)*10)}&hp=lte:${Math.ceil(target.hp*(1+wide)/10)*10}`)||[]).filter(real));if(list.length>=12)break}
+  for(let go=0;go<9;go++){
+    const got=(await Promise.all([0,1,2,3].map(async k=>{try{const c=target?list[go*4+k]&&await tcg('cards/'+list[go*4+k].id):await tcg('random/card');return real(c)&&c.category==='Pokemon'?c:null}catch{return null}}))).filter(Boolean);
+    for(const full of got){const c=toBattle(full);if(!fights(c)||!c.img)continue;const score=target?even(target,c):1;if(!best||score>best.score)best={c,full,score}}
+    if(best&&best.score>=FAIR)break}
+  if(!best)throw new Error("Couldn't find a card this time. Please try again.");
+  const{c,full}=best,s=await makeSprite(c);c.variant='random';c.pence=await pence(variants(full)[0]).catch(()=>0);c.priceAt=c.pence?Math.floor(Date.now()/1000):0;return{...c,sprite:toHex(s)}}
 
 // ---- finding a card ----
 let lettersOn=false;
@@ -438,6 +499,11 @@ $('find').onsubmit=e=>{e.preventDefault();guard(async()=>{
   }catch(e){$('found').textContent='';throw e}finally{$('go').disabled=false}})()};
 async function openFound(c){if(!c.category)Object.assign(c,await tcg('cards/'+c.id));showCard(toBattle(c),{variants:variants(c)})}
 
+// What a card can be used for, best first, given what is already chosen
+function useAs(){const m=state?.me?.card.name,o=state?.opp?.card.name;
+  return picking==='m'?[['Use as my card','m']]:picking==='o'?[["Use as the board's card",'o']]:o&&!m?[[`Fight ${o} with this card`,'m'],[`Use instead of ${o}`,'o']]:m&&!o?[[`Make it fight ${m}`,'o'],[`Use instead of ${m}`,'m']]:
+    m&&o?[[`Use as my card, instead of ${m}`,'m'],[`Use as the board's, instead of ${o}`,'o']]:[['Use as my card','m'],["Use as the board's card",'o']]}
+
 // ---- card sheet (a card you just found, or one of yours) ----
 function showCard(c,{variants:vs,slot}={}){
   const d=$('sheet'),oled=el('canvas',{width:128,height:64}),val=el('b',{},money(c.pence)),when=el('small',{},'worth about');let sprite=null,v=vs?.[0],ready;
@@ -457,9 +523,8 @@ function showCard(c,{variants:vs,slot}={}){
     vs&&vs.length>1?el('div',{style:'margin-top:10px'},el('label',{htmlFor:'ver'},'Which version is it?'),el('select',{id:'ver',onchange:guard(e=>{v=vs[e.target.value];ready=Promise.all([ready,pick()]);return ready})},...vs.map((x,i)=>el('option',{value:i},x.label)))):null,
     el('ul',{className:'facts'},c.hp?li('HP',[c.hp+' ',sym(c.type),' '+c.type]):li('This card can\'t fight, but you can keep it in your collection.',''),...c.attacks.map(a=>li(`${a.name} ${'\u25cf'.repeat(a.cost)}`,dmg(a))),c.weakType?li(['Weak to ',sym(c.weakType),' '+c.weakType],(c.weakMul?'\u00d7':'+')+c.weakVal):null,c.resType?li(['Resists ',sym(c.resType),' '+c.resType],'-'+c.resVal):null),
     el('div',{className:'stack'},
-      fights(c)?el('button',{className:'btn',onclick:run(async()=>enter('/api/set-player',await save()))},'Play as my card'):null,
-      fights(c)?el('button',{className:'btn',onclick:run(async()=>enter('/api/set-opponent',await save()))},'Send to the board to fight'):null,
-      slot==null?el('button',{className:'btn alt',onclick:run(async()=>{await save();d.close();go(addFrom);toast(c.name+' saved to your cards.')})},'Just save it'):
+      ...(fights(c)?useAs().map(([label,w],i)=>el('button',{className:'btn'+(i?' alt':''),onclick:run(async()=>use(w,w==='m'||slot!=null?{slot:await save()}:(await ready,{...c,sprite:toHex(sprite)})))},label)):[]),
+      slot==null?el('button',{className:'btn alt',onclick:run(async()=>{await save();d.close();if(!picking)go(addFrom);toast(c.name+' saved to your cards.')})},'Just save it'):
         el('button',{className:'btn alt',onclick:run(async()=>{if(await ask('Remove '+c.name+'?','Its wins and losses go too.',['Remove it','yes'],['Keep it','no'])!=='yes')return;await api('/api/cards/delete',{slot,id:c.id});mine=[];d.close();await refresh();await loadCards()})},'Remove from my cards'),
       el('button',{className:'btn alt',onclick:()=>d.close()},'Close'))));
   d.showModal();d.scrollTop=0}

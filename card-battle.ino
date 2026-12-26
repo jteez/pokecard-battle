@@ -12,7 +12,7 @@
 // OLED PINS: found automatically at start-up. IdeaSpark ESP8266 v3.2 is SDA=12, SCL=14; HW-364 and
 //            HW-36A boards are the other way round. Add a pair to OLED_PINS for any other board.
 //
-// FIRST USE: join the "CardBattle-xxxx" Wi-Fi on your phone, choose your home Wi-Fi (2.4 GHz),
+// FIRST USE: scan the code on the screen, or join the "poke1" Wi-Fi on your phone, then choose your home Wi-Fi (2.4 GHz),
 //            then go back to your home Wi-Fi and open the address shown on the OLED.
 //            If Chrome says the page timed out, allow it to use "nearby devices" (see README.md).
 //
@@ -21,7 +21,7 @@
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266mDNS.h>
-#include <DNSServer.h>
+#include <WiFiUdp.h>
 #include <Wire.h>
 #include <EEPROM.h>
 #include <LittleFS.h>
@@ -31,7 +31,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.9.0"
+#define FW_VERSION "0.10.2"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -172,11 +172,14 @@ struct NodeConfig {
 enum Phase { PH_IDLE, PH_READY, PH_OVER };   // choosing cards, fighting, finished
 
 const byte DNS_PORT = 53;
-IPAddress apIP(192, 168, 4, 1);
+// Not the usual 192.168.4.1. Android phones looked up that address but never asked it for a page, so they
+// never offered to open the set-up page. They appear to write off a sign-in page at a private address.
+#define AP_ADDRESS "4.3.2.1"
+IPAddress apIP(4, 3, 2, 1);
 
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 ESP8266WebServer server(80);
-DNSServer dnsServer;
+WiFiUDP dnsUdp;
 
 Fighter me, opp;
 Card work;                       // scratch record for loading and saving
@@ -207,7 +210,7 @@ unsigned long slowestLoop = 0;
 unsigned long phoneSeenMs = 0;   // last time a phone page checked in (it does every 10 s)
 unsigned long phoneSinceMs = 0;  // when this visit started
 
-String apName;                   // "CardBattle-71bf"
+String apName;                   // "poke1", or the next number if there is one nearby. Up to 8 letters fit the QR code
 bool apActive = false;
 bool mdnsStarted = false;
 bool pendingConnect = false;
@@ -984,33 +987,134 @@ void drawResult() {
   else drawWrapped("Next battle: use your phone", 56, 38, 12, 3);
 }
 
-void drawWaiting() {
-  bool up = WiFi.status() == WL_CONNECTED;
-  display.setCursor(31, 0); display.print("CARD BATTLE");
-  display.setCursor(0, 8);
-  if (!storageOk) display.print("Set flash to FS:2MB");
-  else display.print(String(cardCount) + (cardCount == 1 ? " card " : " cards ") + "GBP " + pounds(totalPence));
+// QR codes: the smallest kind (version 1, 21 x 21, level L), which is all this screen has room for.
+// It holds 25 characters if they are all capitals, digits or $%*+-./: and otherwise 17.
+uint32_t qrRows[21];              // 1 = dark, bit x = column x
 
-  if (up) {
-    if (me.in && !opp.in) drawWrapped("Your card is in. Pick me an opponent!", 0, 18, 21, 2);
-    else {                                          // which Wi-Fi the phone has to be on
-      String net = "Wi-Fi: " + oledText(cfg.ssid);
-      drawWrapped(net.c_str(), 0, 17, 21, 2);
-      if (net.length() <= 21) { display.setCursor(0, 29); display.print("Open on your phone:"); }
+uint8_t gfMul(uint8_t a, uint8_t b) {
+  uint8_t r = 0;
+  for (; b; b >>= 1) { if (b & 1) r ^= a; a = (a << 1) ^ (a & 128 ? 0x1d : 0); }
+  return r;
+}
+
+bool makeQr(const char* text) {
+  static const char AL[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+  uint8_t d[26] = {0};
+  int bits = 0, n = strlen(text);
+  bool caps = true;
+  auto put = [&](int v, int len) { while (len--) { if (v >> len & 1) d[bits >> 3] |= 128 >> (bits & 7); bits++; } };
+  auto at = [&](int i) { return (int)(strchr(AL, text[i]) - AL); };
+  for (int i = 0; i < n; i++) if (!strchr(AL, text[i])) caps = false;
+  if (!n || n > (caps ? 25 : 17)) return false;
+  put(caps ? 2 : 4, 4); put(n, caps ? 9 : 8);
+  if (!caps) for (int i = 0; i < n; i++) put((uint8_t)text[i], 8);
+  else { for (int i = 0; i + 1 < n; i += 2) put(at(i) * 45 + at(i + 1), 11); if (n & 1) put(at(n - 1), 6); }
+  put(0, min(4, 152 - bits));
+  for (int i = (bits + 7) / 8, k = 0; i < 19; i++, k++) d[i] = k & 1 ? 0x11 : 0xEC;
+
+  uint8_t g[8] = {1}, r[26] = {0}, a = 1;           // seven check bytes
+  for (int k = 0; k < 7; k++) { for (int i = k + 1; i > 0; i--) g[i] ^= gfMul(g[i - 1], a); a = gfMul(a, 2); }
+  memcpy(r, d, 19);
+  for (int i = 0; i < 19; i++) { uint8_t f = r[i]; for (int j = 0; j < 8; j++) r[i + j] ^= gfMul(g[j], f); }
+  memcpy(d + 19, r + 19, 7);
+
+  uint32_t base[21] = {0}, used[21] = {0}, m[21];
+  auto set = [](uint32_t* q, int x, int y, bool on) { if (on) q[y] |= 1UL << x; else q[y] &= ~(1UL << x); };
+  for (int k = 0; k < 3; k++) for (int y = -1; y < 8; y++) for (int x = -1; x < 8; x++) {   // the three corner squares
+    int X = (k == 1 ? 14 : 0) + x, Y = (k == 2 ? 14 : 0) + y;
+    if (X < 0 || Y < 0 || X > 20 || Y > 20) continue;
+    set(used, X, Y, true);
+    set(base, X, Y, x >= 0 && x <= 6 && y >= 0 && y <= 6 && (x % 6 == 0 || y % 6 == 0 || (x > 1 && x < 5 && y > 1 && y < 5)));
+  }
+  for (int i = 8; i < 13; i++) { set(used, i, 6, true); set(used, 6, i, true); set(base, i, 6, !(i & 1)); set(base, 6, i, !(i & 1)); }
+  for (int i = 0; i < 9; i++) { set(used, 8, i, true); set(used, i, 8, true); }
+  for (int i = 13; i < 21; i++) { set(used, 8, i, true); set(used, i, 8, true); }
+
+  long best = -1;
+  for (int mask = 0; mask < 8; mask++) {            // try all eight patterns and keep the easiest to read
+    memcpy(m, base, sizeof(m));
+    int f = 8 | mask, q = f << 10;
+    for (int i = 14; i > 9; i--) if (q >> i & 1) q ^= 0x537 << (i - 10);
+    f = ((f << 10) | q) ^ 0x5412;
+    auto fmt = [&](int i) { return f >> i & 1; };
+    for (int i = 0; i < 6; i++) { set(m, i, 8, fmt(14 - i)); set(m, 8, 5 - i, fmt(5 - i)); }
+    set(m, 7, 8, fmt(8)); set(m, 8, 8, fmt(7)); set(m, 8, 7, fmt(6));
+    for (int i = 0; i < 8; i++) set(m, 20 - i, 8, fmt(i));
+    for (int i = 0; i < 7; i++) set(m, 8, 14 + i, fmt(8 + i));
+    set(m, 8, 13, true);
+    int k = 0; bool up = true;
+    for (int x = 20; x > 0; x -= 2, up = !up) {
+      if (x == 6) x--;
+      for (int s = 0; s < 21; s++) for (int c = x; c > x - 2; c--) {
+        int y = up ? 20 - s : s;
+        if (used[y] >> c & 1) continue;
+        bool v = k < 208 && (d[k >> 3] >> (7 - (k & 7)) & 1), t = false;
+        k++;
+        switch (mask) {
+          case 0: t = (y + c) % 2 == 0; break;
+          case 1: t = y % 2 == 0; break;
+          case 2: t = c % 3 == 0; break;
+          case 3: t = (y + c) % 3 == 0; break;
+          case 4: t = (y / 2 + c / 3) % 2 == 0; break;
+          case 5: t = y * c % 2 + y * c % 3 == 0; break;
+          case 6: t = (y * c % 2 + y * c % 3) % 2 == 0; break;
+          case 7: t = ((y + c) % 2 + y * c % 3) % 2 == 0; break;
+        }
+        set(m, c, y, v != t);
+      }
     }
-    display.setCursor(0, 40); display.print("http://" + WiFi.localIP().toString());
-    display.setCursor(0, 52); display.print("or " HOST_NAME ".local");
+    long bad = 0; int dark = 0;
+    auto get = [&](int x, int y) { return m[y] >> x & 1; };
+    for (int way = 0; way < 2; way++) for (int y = 0; y < 21; y++) {
+      int run = 0, seen = 0;
+      for (int x = 0; x < 21; x++) {
+        int v = way ? get(y, x) : get(x, y), last = seen & 1;
+        run = x && v == last ? run + 1 : 1;
+        if (run == 5) bad += 3; else if (run > 5) bad++;
+        seen = (seen << 1 | v) & 0x7FF;
+        if (x > 9 && (seen == 0x5D0 || seen == 0x05D)) bad += 40;
+        if (!way) dark += v;
+        if (!way && x && y && v == last && (int)get(x, y - 1) == v && (int)get(x - 1, y - 1) == v) bad += 3;
+      }
+    }
+    bad += 10 * (abs(dark * 100 / 441 - 50) / 5);
+    if (best < 0 || bad < best) { best = bad; memcpy(qrRows, m, sizeof(m)); }
+  }
+  return true;
+}
+
+// A dark code on a lit block, the way round that phones expect, on the left of the blue area
+void drawQr(const String& text) {
+  static String made;
+  if (made != text) { if (!makeQr(text.c_str())) return; made = text; }
+  display.fillRect(0, 16, 49, 48, WHITE);
+  for (int y = 0; y < 21; y++) for (int x = 0; x < 21; x++) if (qrRows[y] >> x & 1) display.fillRect(3 + 2 * x, 19 + 2 * y, 2, 2, BLACK);
+}
+
+// Nobody is playing yet: show how to connect. 1: join the board's own Wi-Fi. 2: open the set-up page.
+// 3, once it's on the home Wi-Fi: open the game.
+void drawWaiting() {
+  if (WiFi.status() == WL_CONNECTED && !(apActive && apHoldStartMs)) {
+    String ip = WiFi.localIP().toString();
+    String cards = String(cardCount) + (cardCount == 1 ? " card GBP " : " cards GBP ") + pounds(totalPence);
+    drawBanner(!storageOk ? "Set flash to FS:2MB" : cardCount && millis() / 4000 % 3 == 2 ? cards.c_str() : "Scan to join battle", 1000);
+    drawQr("HTTP://" + ip);
+    display.setCursor(54, 18); display.print("Use Wi-Fi:");
+    drawWrapped(oledText(cfg.ssid).c_str(), 54, 28, 12, 2);
+    drawWrapped(ip.c_str(), 54, ip.length() > 12 ? 47 : 54, 12, 2);
   } else if (apActive) {
-    bool showWhy = strlen(cfg.ssid) && wifiResult.length() && (millis() / 2500) % 2;
-    if (showWhy) {
-      drawWrapped(("Wi-Fi " + String(cfg.ssid) + ": " + wifiResult).c_str(), 0, 20, 21, 4);
+    bool joined = WiFi.softAPgetStationNum() > 0;
+    drawBanner(joined ? "Now scan this" : "Scan to start", 1000);
+    drawQr(joined ? String("HTTP://" AP_ADDRESS) : "WIFI:S:" + apName + ";;");
+    if (!joined && strlen(cfg.ssid) && wifiResult.length() && millis() / 3000 % 2) {   // why the last try didn't work
+      drawWrapped((oledText(cfg.ssid).substring(0, 12) + ": " + wifiResult).c_str(), 54, 18, 12, 5);
     } else {
-      display.setCursor(0, 18); display.print("Join this Wi-Fi:");
-      display.setCursor(0, 30); display.print(apName);
-      display.setCursor(0, 44); display.print("then open");
-      display.setCursor(0, 54); display.print("192.168.4.1");
+      display.setCursor(54, 20); display.print(joined ? "Opens the" : "Join my");
+      display.setCursor(54, 30); display.print(joined ? "set-up page" : "Wi-Fi:");
+      display.setCursor(54, 46); display.print(joined ? AP_ADDRESS : apName.c_str());
     }
   } else {
+    drawBanner("Card battle", 1000);
     drawWrapped(("Joining " + String(cfg.ssid) + "...").c_str(), 0, 24, 21, 3);
   }
 }
@@ -1078,7 +1182,7 @@ void drawScreen() {
     drawWho(WHO_YOU);
     display.setCursor(81, 18); display.print("Your go!");
     for (int i = 0; i < me.energy && i < MAX_ENERGY; i++) display.fillRect(101 + i % 4 * 7, 55 + i / 4 * 5, 5, 4, WHITE);   // energy
-  } else if (storageOk && phoneHere()) {
+  } else if (storageOk && phoneHere() && !(apActive && apHoldStartMs)) {
     drawReady();
   } else {
     drawWaiting();
@@ -1104,14 +1208,51 @@ void drawIfDue() {
 void findNetworks() {
   networksFound = "";
   int n = WiFi.scanNetworks(), shown = 0;
-  for (int i = 0; i < n && shown < 15; i++) {
+  uint32_t taken = 1;                    // poke1, poke2 and so on: other boards setting up nearby
+  for (int i = 0; i < n; i++) {
     String s = WiFi.SSID(i);
+    int k = s.startsWith("poke") ? s.substring(4).toInt() : 0;
+    if (k > 0 && k < 32) { taken |= 1UL << k; continue; }
+    if (shown >= 15) continue;
     if (!s.length() || ("\n" + networksFound).indexOf("\n" + s + "\n") >= 0) continue;
     networksFound += s + "\n";
     shown++;
   }
   WiFi.scanDelete();
+  int mine = 1;
+  while (mine < 31 && (taken >> mine & 1)) mine++;
+  apName = "poke" + String(mine);
   Serial.printf("%d networks nearby\n", shown);
+}
+
+// Tells a phone that every name is at this board's address, so its check for internet lands on the
+// set-up page and it offers to open it. The library's DNSServer isn't used because it turns away
+// questions from newer phones (they add an EDNS record), and says a name doesn't exist when asked for
+// its IPv6 address. Here those get "no IPv6 address", which is true.
+void dnsTick() {
+  for (int go = 0; go < 4 && dnsUdp.parsePacket() > 0; go++) {
+    uint8_t b[320];
+    int len = dnsUdp.read(b, 290), q = 12;
+    if (len < 17 || (b[2] & 0xF8) || b[4] || b[5] != 1) continue;      // one ordinary question at a time
+    while (q < len && b[q]) q += b[q] + 1;
+    q += 5;                                                            // the name's end, its type and its class
+    if (q > len) continue;
+    int type = b[q - 4] << 8 | b[q - 3];
+    bool ours = type == 1 || type == 255;
+    String name;
+    for (int i = 12; b[i]; i += b[i] + 1) { if (name.length()) name += '.'; for (int k = 1; k <= b[i]; k++) name += (char)b[i + k]; }
+    Serial.printf("Name lookup: %s, type %d\n", name.c_str(), type);
+    b[2] = 0x84 | (b[2] & 1); b[3] = 0x80;                             // an answer, no error
+    b[6] = 0; b[7] = ours; b[8] = b[9] = b[10] = b[11] = 0;
+    if (ours) {
+      const uint8_t a[] = {0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 30, 0, 4, apIP[0], apIP[1], apIP[2], apIP[3]};
+      memcpy(b + q, a, sizeof(a));
+      q += sizeof(a);
+    }
+    dnsUdp.beginPacket(dnsUdp.remoteIP(), dnsUdp.remotePort());
+    dnsUdp.write(b, q);
+    dnsUdp.endPacket();
+  }
 }
 
 void startAP() {
@@ -1120,14 +1261,14 @@ void startAP() {
   WiFi.mode(strlen(cfg.ssid) ? WIFI_AP_STA : WIFI_AP);   // hotspot only, until there is a network to join
   WiFi.softAPConfig(apIP, apIP, IPAddress(255, 255, 255, 0));
   WiFi.softAP(apName.c_str());
-  dnsServer.start(DNS_PORT, "*", apIP);
+  dnsUdp.begin(DNS_PORT);
   apActive = true;
   lastApRetryMs = millis();
   Serial.println("Setup hotspot on: " + apName);
 }
 
 void stopAP() {
-  dnsServer.stop();
+  dnsUdp.stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -1228,13 +1369,14 @@ void sendSetupPage() {
   for (int a = 0, b; (b = networksFound.indexOf('\n', a)) >= 0; a = b + 1)
     h += "<button type='button' onclick=\"document.getElementById('ssid').value=this.textContent\">" + htmlEsc(networksFound.substring(a, b)) + "</button>";
   h += "</div>";
-  h += "<label for='pass'>Password</label><input id='pass' name='pass' type='password' maxlength='64' autocapitalize='none' autocorrect='off'>";
+  h += "<label for='pass'>Password</label><div style='display:flex;gap:8px'><input id='pass' name='pass' type='password' maxlength='64' autocapitalize='none' autocorrect='off' autocomplete='off' spellcheck='false' style='flex:1;min-width:0'>";
+  h += "<button type='button' style='width:auto;margin:0;padding:0 16px' onclick=\"var p=document.getElementById('pass'),s=p.type=='password';p.type=s?'text':'password';this.textContent=s?'Hide':'Show'\">Show</button></div>";
   if (strlen(cfg.pass)) h += "<div class='hint'>Leave blank to keep the saved password.</div>";
   h += "<button type='submit'>Save and connect</button></form>";
   h += "<p class='hint'>This board only sees 2.4 GHz Wi-Fi. Names and passwords are case-sensitive.</p>";
   if (!onHotspot()) h += "<p><a href='/'>Back to the game</a></p>";
   h += "</body></html>";
-  server.send(200, "text/html", h);
+  sendReply(200, "text/html", h.c_str(), h.length());
 }
 
 // Keep new Wi-Fi details and join in a moment. A blank password keeps the saved one for the same network.
@@ -1248,6 +1390,7 @@ void saveWifi(const String& ssid, const String& pass) {
   pendingConnect = true;
   pendingConnectAt = millis() + 1500;   // let the reply reach the phone first
   savedAtMs = millis();
+  apHoldStartMs = 0;                    // the button opened the hotspot for this, so it can close now
   lastApRetryMs = pendingConnectAt;
 }
 
@@ -1265,12 +1408,28 @@ void handleSetupSave() {
 }
 
 // Wi-Fi setup over USB: a line of  wifi<tab>network<tab>password   (tools/set-wifi.ps1 sends it)
+String screenHex() {
+  const uint8_t* b = display.getBuffer();
+  const char* d = "0123456789abcdef";
+  String s;
+  s.reserve(2050);
+  for (int i = 0; i < 1024; i++) { s += d[b[i] >> 4]; s += d[b[i] & 15]; }
+  return s;
+}
+
 void serialTick() {
   static String line;
   while (Serial.available()) {
     char c = Serial.read();
     if (c != '\n') { if (c != '\r' && line.length() < 120) line += c; continue; }
     int a = line.indexOf('\t'), b = line.indexOf('\t', a + 1);
+    if (line == "forget") {                          // back to a brand new board, but keep the cards
+      memset(&cfg, 0, sizeof(cfg)); cfg.magic = CFG_MAGIC;
+      EEPROM.put(0, cfg); EEPROM.commit();
+      Serial.println("Wi-Fi forgotten, restarting"); delay(200); ESP.restart();
+    }
+    if (line == "hotspot" && !apActive) { apHoldStartMs = millis(); startAP(); }   // same as holding the button
+    if (line == "screen") Serial.println("screen " + screenHex());
     if (line.startsWith("wifi\t") && b > a + 1) saveWifi(line.substring(a + 1, b), line.substring(b + 1));
     line = "";
   }
@@ -1627,18 +1786,10 @@ void handleClearCards() {
 
 // What the little screen is showing: 1024 bytes in hex, in the order the SSD1306 keeps them (8 rows of
 // 128 columns, 8 pixels to a byte, top pixel = low bit). For screenshots: node tools/screenshot.js <address>
-void handleScreen() {
-  const uint8_t* b = display.getBuffer();
-  const char* d = "0123456789abcdef";
-  String j;
-  j.reserve(2100);
-  j = "{\"screen\":\"";
-  for (int i = 0; i < 1024; i++) { j += d[b[i] >> 4]; j += d[b[i] & 15]; }
-  sendJson(200, j + "\"}");
-}
+void handleScreen() { sendJson(200, "{\"screen\":\"" + screenHex() + "\"}"); }
 
 void handleRoot() {
-  if (onHotspot()) { sendSetupPage(); return; }   // no internet on the hotspot, so no game there
+  if (onHotspot()) { Serial.println("Set-up page opened as " + server.hostHeader()); sendSetupPage(); return; }   // no internet here, so no game
   // The phone keeps its copy and asks each time whether it's still the latest one
   char tag[12];
   snprintf(tag, sizeof(tag), "\"%08x\"", PAGE_SUM);
@@ -1655,7 +1806,9 @@ void handleRoot() {
 
 void handleNotFound() {
   if (onHotspot()) {   // phones checking for internet get sent to the setup page
-    server.sendHeader("Location", "http://192.168.4.1/setup", true);
+    Serial.println("Phone asked for " + server.hostHeader() + server.uri());
+    server.sendHeader("Cache-Control", "no-store");
+    server.sendHeader("Location", "http://" AP_ADDRESS "/setup", true);
     server.send(302, "text/plain", "");
   } else {
     sendError(404, "Not found");
@@ -1715,10 +1868,6 @@ void setup() {
   Serial.println("Last restart: " + ESP.getResetInfo());
   randomSeed(ESP.random());
 
-  char id[7];
-  snprintf(id, sizeof(id), "%06x", ESP.getChipId());
-  apName = "CardBattle-" + String(id + 2);
-
   findScreen();
   pinMode(BUTTON_PIN, INPUT_PULLUP);     // after the search, which may borrow this pin
   if (!display.begin(SSD1306_SWITCHCAPVCC, oledAddr, true, false)) Serial.println("OLED: not enough memory");
@@ -1777,7 +1926,7 @@ void setup() {
 
 void loop() {
   unsigned long loopStart = millis();
-  if (apActive) dnsServer.processNextRequest();
+  if (apActive) dnsTick();
   server.handleClient();
   if (mdnsStarted) MDNS.update();
   buttonTick();

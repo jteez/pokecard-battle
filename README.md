@@ -22,10 +22,11 @@ old picture, the Serial Monitor (115200) says whether it was found.
 
 ## First use
 
-1. The screen shows a Wi-Fi name, `CardBattle-xxxx`. Join it on your phone.
-2. The setup page should pop up. If not, open `http://192.168.4.1`.
+1. Point your phone's camera at the code on the little screen. It joins the board's own Wi-Fi, `poke1`.
+   (If there's another board setting up nearby, this one is `poke2`, and so on.)
+2. The setup page should pop up. If not, scan the new code on the screen, or open `http://4.3.2.1`.
 3. Pick your home Wi-Fi (2.4 GHz only) and type its password.
-4. Put your phone back on your home Wi-Fi and open the address on the little screen.
+4. Put your phone back on your home Wi-Fi, then scan the code or open the address on the little screen.
    `http://cardbattle.local` works on most phones too.
 
 **"Timed out" or "can't be reached"?** On newer Android phones Chrome asks to "connect to nearby devices"
@@ -89,6 +90,16 @@ None of them needs an account. The board itself never goes online.
 `node tools/mock-board.js`, then open `http://localhost:8788`. It serves the page from `page.h` and
 copies the board's rules, so if you change the rules in the sketch, change them there too. The
 attack effects (`fxShape`) and type symbols (`TYPE_ICON`, `SYMBOLS`) are in both `card-battle.ino` and `page.h`.
+
+## Commands over USB
+
+In the Serial Monitor (115200, newline):
+
+| Type | What it does |
+|---|---|
+| `forget` | Forgets the Wi-Fi and restarts, as if new. Keeps your cards |
+| `hotspot` | Opens the setup Wi-Fi, the same as holding the FLASH button for 4 seconds |
+| `screen` | Prints what the little screen is showing |
 
 ## Pictures of the little screen
 

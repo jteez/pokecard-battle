@@ -90,6 +90,11 @@ None of them needs an account. The board itself never goes online.
 copies the board's rules, so if you change the rules in the sketch, change them there too. The
 attack effects (`fxShape`) and type symbols (`TYPE_ICON`, `SYMBOLS`) are in both `card-battle.ino` and `page.h`.
 
+## Pictures of the little screen
+
+`node tools/screenshot.js <board address> screen.svg` saves exactly what it's showing, in its real colours.
+Add a number to take several in a row, for catching an animation.
+
 ## Changing the phone page
 
 Edit `page.h`, then run `node tools/pack-page.js` before uploading. It squashes the page into `page_gz.h` so

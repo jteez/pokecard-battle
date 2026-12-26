@@ -31,7 +31,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.8.1"
+#define FW_VERSION "0.9.0"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -146,6 +146,8 @@ enum Fx { FX_HIT, FX_GRASS, FX_FIRE, FX_WATER, FX_BOLT, FX_PSYCHIC, FX_FIGHT, FX
           FX_DRAGON, FX_HEAL, FX_CHARGE };
 
 enum SceneType { SC_ENTER, SC_SAY, SC_FX, SC_OPP_HP, SC_ME_HP, SC_KO };
+// This screen speaks as the rival, so the board is ME and the player is YOU. The page says RIVAL and YOU.
+enum Who { WHO_NONE, WHO_ME, WHO_YOU, WHO_ME_HITS, WHO_YOU_HIT };
 struct Scene {
   SceneType type;
   uint16_t ms;
@@ -153,6 +155,7 @@ struct Scene {
   int fx;            // attack effect, or -1
   bool mine;         // show the player's card instead of the board's
   bool fxOnMe;       // it lands on the player, not the board's card
+  uint8_t who;       // Who: whose move the labels show
   uint16_t fxAt, fxMs;   // how far into the effect this step starts, and the effect's full length
   char text[64];     // blue area
   int8_t icon;       // type symbol beside the title, or -1
@@ -605,7 +608,7 @@ void addScene(SceneType type, uint16_t ms, int from, int to, const String& text,
   if (sceneCount == MAX_SCENES) return;
   if (!sceneCount) sceneStart = millis();
   Scene& s = scenes[sceneCount++];
-  s.type = type; s.ms = ms; s.from = from; s.to = to; s.fx = -1; s.icon = -1; s.mine = false;
+  s.type = type; s.ms = ms; s.from = from; s.to = to; s.fx = -1; s.icon = -1; s.mine = false; s.who = WHO_NONE;
   strlcpy(s.text, text.c_str(), sizeof(s.text));
   strlcpy(s.title, title.c_str(), sizeof(s.title));
 }
@@ -645,13 +648,36 @@ void drawWrapped(const char* text, int x, int y, int cols, int maxLines) {
   }
 }
 
-void drawBand(const Fighter& f, int hp) {          // name, HP and bar in the yellow strip
-  display.setCursor(0, 0);
-  display.print(oledText(f.c.name).substring(0, 14));
-  String h = String(hp) + "/" + String(f.c.hp);
-  display.setCursor(128 - h.length() * 6, 0);
+// ME or YOU, black on a solid block. Returns how wide it is.
+int drawTag(bool me, int x, int y) {
+  const char* t = me ? "ME" : "YOU";
+  int w = strlen(t) * 6 + 3;
+  display.fillRect(x, y, w, 9, WHITE);
+  display.setTextColor(BLACK);
+  display.setCursor(x + 2, y + 1); display.print(t);
+  display.setTextColor(WHITE);
+  return w;
+}
+
+// Whose move it is, beside the sprite: a label on its own, or ME >> YOU during an attack
+void drawWho(uint8_t who) {
+  if (who == WHO_NONE) return;
+  bool meFirst = who == WHO_ME || who == WHO_ME_HITS;
+  int x = 56 + drawTag(meFirst, 56, 17) + 4;
+  if (who == WHO_ME || who == WHO_YOU) return;
+  int on = millis() / 250 % 3;                     // the arrows light up one after the other
+  for (int k = 0; k < 2; k++, x += 8) if (on != k) display.fillTriangle(x, 17, x, 25, x + 5, 21, WHITE);
+  drawTag(!meFirst, x + 1, 17);
+}
+
+void drawBand(const Fighter& f, int hp) {          // whose, name, HP and bar in the yellow strip
+  int w = drawTag(&f == &opp, 0, 0) + 3;
+  String h = String(hp);
+  display.setCursor(w, 1);
+  display.print(oledText(f.c.name).substring(0, (125 - w - h.length() * 6) / 6));
+  display.setCursor(128 - h.length() * 6, 1);
   display.print(h);
-  drawBar(0, 9, 128, 6, hp, f.c.hp);
+  drawBar(0, 10, 128, 6, hp, f.c.hp);
 }
 
 void drawOpponentBand() { drawBand(opp, shownOppHp); }
@@ -714,9 +740,11 @@ void drawSprite(int dx, int dy, const Fighter& f = opp) {
 // The player's side: a line or two of text, then the HP bar, always in the same place
 void drawMyPanel(const String& top) {
   display.setTextColor(WHITE, BLACK);
-  drawWrapped(top.c_str(), 56, 17, 12, 3);
+  drawWrapped(top.c_str(), 56, 28, 12, 2);
   drawBar(56, 47, 70, 6, shownMeHp, me.c.hp);
-  display.setCursor(56, 56); display.print("YOU "); display.print(shownMeHp);
+  drawTag(false, 56, 55);
+  display.setTextColor(WHITE, BLACK);
+  display.setCursor(81, 56); display.print(shownMeHp);
   display.setTextColor(WHITE);
 }
 
@@ -1029,13 +1057,14 @@ void drawScreen() {
     drawSprite(dx, dy, s.mine ? me : opp);
     if (s.type == SC_KO) {
       display.setTextSize(2); display.setCursor(60, 20); display.print("KO!"); display.setTextSize(1);
-      drawWrapped(s.text, 54, 42, 12, 2);
+      display.setCursor(56 + drawTag(!iWon, 56, 42) + 4, 43); display.print(s.text);
     } else {
       bool myPanel = s.type == SC_ME_HP || (s.type == SC_FX && s.fxOnMe);
       bool under = s.fx >= FX_HEAL && myPanel;         // charging and healing play behind the text
       if (under) drawFx(s.fx, s.fxOnMe, t + s.fxAt, s.fxMs);
-      if (myPanel) drawMyPanel(s.type == SC_FX ? oledText(me.c.name).substring(0, 12) : String(s.text));
-      else if (s.type != SC_ENTER || dx == 0) drawWrapped(s.text, 56, 17, 12, 5);
+      if (myPanel) drawMyPanel(s.text);
+      else if (s.type != SC_ENTER || dx == 0) drawWrapped(s.text, 56, s.who ? 28 : 17, 12, 4);
+      if (s.type != SC_ENTER || dx == 0) drawWho(s.who);
       if (s.fx >= 0 && !under) drawFx(s.fx, s.fxOnMe, t + s.fxAt, s.fxMs);
     }
   } else if (phase == PH_OVER && millis() - overAtMs < RESULT_MS) {
@@ -1045,8 +1074,10 @@ void drawScreen() {
   } else if (phase == PH_READY) {
     drawOpponentBand();
     drawSprite(0, (now / 600) % 2);
-    drawMyPanel(oledText(me.c.name).substring(0, 12));
-    for (int i = 0; i < me.energy && i < MAX_ENERGY; i++) display.fillRect(56 + i * 9, 32, 6, 6, WHITE);
+    drawMyPanel(oledText(me.c.name));
+    drawWho(WHO_YOU);
+    display.setCursor(81, 18); display.print("Your go!");
+    for (int i = 0; i < me.energy && i < MAX_ENERGY; i++) display.fillRect(101 + i % 4 * 7, 55 + i / 4 * 5, 5, 4, WHITE);   // energy
   } else if (storageOk && phoneHere()) {
     drawReady();
   } else {
@@ -1368,8 +1399,9 @@ void startFight(const char* line) {
   lastReply = "";
   clearScenes();
   addScene(SC_ENTER, MS_ENTER, 0, 0, "Go!", oledText(me.c.name));
-  scenes[sceneCount - 1].mine = true;
+  scenes[sceneCount - 1].mine = true; scenes[sceneCount - 1].who = WHO_YOU;
   addScene(SC_ENTER, MS_ENTER, 0, 0, line, oledText(opp.c.name));
+  scenes[sceneCount - 1].who = WHO_ME;
 }
 
 void handleFight() {
@@ -1378,8 +1410,8 @@ void handleFight() {
   handleState();
 }
 
-String blowText(const String& who, const Blow& b) {
-  return who + (b.missed ? " can't move!" : b.charge ? " saves up energy" : b.effect == EF_ENERGY ? " powers up" : b.selfOnly ? " heals" : " attacks!");
+String blowText(const Blow& b) {
+  return b.missed ? "Can't move!" : b.charge ? "Saves up energy" : b.effect == EF_ENERGY ? "Powers up" : b.selfOnly ? "Heals" : "Attack!";
 }
 
 String blowTitle(const Blow& b) { return b.missed ? String("Misses a turn") : b.charge ? String("Charging") : oledText(b.name); }
@@ -1393,10 +1425,12 @@ int fxOf(const Fighter& a, const Blow& b) {
 void addBlow(const Fighter& a, const Blow& b, bool byMe, int hpFrom, int hpTo) {
   bool self = b.charge || b.selfOnly, onMe = byMe == self;
   int fx = fxOf(a, b), len = self ? MS_FX + MS_BLOW : MS_FX;
-  String text = blowText(oledText(a.c.name), b), title = blowTitle(b);
+  String text = blowText(b), title = blowTitle(b);
+  int first = sceneCount;
+  uint8_t who = self || b.missed ? (byMe ? WHO_YOU : WHO_ME) : byMe ? WHO_YOU_HIT : WHO_ME_HITS;
   if (b.missed) {
     addScene(SC_SAY, MS_FX, 0, 0, text, title);
-    scenes[sceneCount - 1].mine = byMe;
+    scenes[sceneCount - 1].mine = byMe; scenes[sceneCount - 1].who = who;
     return;
   }
   addScene(SC_SAY, MS_SAY, 0, 0, text, title);
@@ -1406,6 +1440,7 @@ void addBlow(const Fighter& a, const Blow& b, bool byMe, int hpFrom, int hpTo) {
   setSceneFx(fx, onMe, 0, len);
   addScene(onMe ? SC_ME_HP : SC_OPP_HP, MS_BLOW, hpFrom, hpTo, resultText(b));
   if (self) setSceneFx(fx, onMe, MS_FX, len);
+  for (int i = first; i < sceneCount; i++) scenes[i].who = who;
 }
 
 String resultText(const Blow& b) {
@@ -1482,14 +1517,14 @@ void handleAttack() {
   int oppHurt = 0, meHurt = 0;
   if (opp.hp > 0 && me.hp > 0) {
     bool oppBurn = opp.burning, meBurn = me.burning;
-    if ((oppHurt = suffer(opp))) addScene(SC_OPP_HP, MS_BLOW, opp.hp + oppHurt, opp.hp, String(oppBurn ? "Burn! -" : "Poison! -") + String(oppHurt) + " HP");
-    if (opp.hp > 0 && (meHurt = suffer(me))) addScene(SC_ME_HP, MS_BLOW, me.hp + meHurt, me.hp, String(meBurn ? "Burn! -" : "Poison! -") + String(meHurt) + " HP");
+    if ((oppHurt = suffer(opp))) { addScene(SC_OPP_HP, MS_BLOW, opp.hp + oppHurt, opp.hp, String(oppBurn ? "Burn! -" : "Poison! -") + String(oppHurt) + " HP"); scenes[sceneCount - 1].who = WHO_ME; }
+    if (opp.hp > 0 && (meHurt = suffer(me))) { addScene(SC_ME_HP, MS_BLOW, me.hp + meHurt, me.hp, String(meBurn ? "Burn! -" : "Poison! -") + String(meHurt) + " HP"); scenes[sceneCount - 1].who = WHO_YOU; }
   }
 
   if (opp.hp <= 0 || me.hp <= 0) {
     phase = PH_OVER;
     iWon = opp.hp <= 0;
-    addScene(SC_KO, MS_KO, 0, 0, oledText(iWon ? opp.c.name : me.c.name) + " is out", "Knocked out!");
+    addScene(SC_KO, MS_KO, 0, 0, "is out!", "Knocked out!");
   }
 
   String j = "{\"opponentHp\":" + String(opp.hp) + ",\"playerHp\":" + String(me.hp);
@@ -1588,6 +1623,18 @@ void handleClearCards() {
   if (strcmp(doc["confirm"] | "", "delete all cards")) { sendError(400, "Not confirmed"); return; }
   clearCards();
   sendJson(200, savedJson(-1));
+}
+
+// What the little screen is showing: 1024 bytes in hex, in the order the SSD1306 keeps them (8 rows of
+// 128 columns, 8 pixels to a byte, top pixel = low bit). For screenshots: node tools/screenshot.js <address>
+void handleScreen() {
+  const uint8_t* b = display.getBuffer();
+  const char* d = "0123456789abcdef";
+  String j;
+  j.reserve(2100);
+  j = "{\"screen\":\"";
+  for (int i = 0; i < 1024; i++) { j += d[b[i] >> 4]; j += d[b[i] & 15]; }
+  sendJson(200, j + "\"}");
 }
 
 void handleRoot() {
@@ -1706,6 +1753,7 @@ void setup() {
   server.on("/setup", HTTP_POST, handleSetupSave);
   server.on("/api/state", HTTP_GET, handleState);
   server.on("/api/ping", HTTP_GET, []() { sendJson(200, "{}"); });   // the page is still open
+  server.on("/api/screen", HTTP_GET, handleScreen);
   server.on("/api/set-opponent", HTTP_POST, []() { setFighter(opp); });
   server.on("/api/set-player", HTTP_POST, []() { setFighter(me); });
   server.on("/api/player-attack", HTTP_POST, handleAttack);

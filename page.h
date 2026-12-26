@@ -55,11 +55,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pix
 
 .slots{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:7px;align-items:stretch;margin-bottom:12px}
 .vs{align-self:center;font:12px/1 var(--big)}
-.slot{border:3px solid var(--ink);padding:8px 7px;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;min-width:0;min-height:236px;line-height:1.1}
-.slot.empty{border-style:dashed;background:none;justify-content:center;font-size:20px}.slot.empty b{font:34px/1.2 var(--big)}
-.slot small{font-size:17px}.slot canvas.pal{width:100px;height:100px}#sM canvas.pal{scale:-1 1}
-.slot strong{font-weight:400;font-size:21px;overflow-wrap:anywhere}.slot .row{width:100%;margin-top:auto;gap:5px}
-.mini{background:none;border:2px solid var(--ink);padding:5px 4px;min-height:38px;font-size:18px}
+/* a Game Boy message box: a 9x9 pixel drawing, stretched from its corners */
+.slot{border:12px solid transparent;border-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' shape-rendering='crispEdges'%3E%3Cpath fill='%23dfeba0' d='M2 0h5v1h1v1h1v5h-1v1h-1v1h-5v-1h-1v-1h-1v-5h1v-1h1z'/%3E%3Cpath fill='%230f380f' d='M2 0h5v1h-5zM1 1h1v1h-1zM7 1h1v1h-1zM0 2h1v5h-1zM8 2h1v5h-1zM1 7h1v1h-1zM7 7h1v1h-1zM2 8h5v1h-5zM3 2h3v1h-3zM2 3h1v3h-1zM6 3h1v3h-1zM3 6h3v1h-3z'/%3E%3C/svg%3E") 4 fill/12px stretch;background:none;padding:4px 0 0;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-width:0;min-height:250px;line-height:1.1}
+.slot small{font:9px/1.5 var(--big);letter-spacing:-.5px}
+.slot.empty b{font:44px/1 var(--big);margin:auto 0 0}.slot.empty i{font:10px/1 var(--big);margin-bottom:auto;animation:blink 1.6s steps(1) infinite}
+@keyframes blink{60%{opacity:0}}
+.slot canvas.pal{width:100px;height:100px}#sM canvas.pal{scale:-1 1}
+.slot strong{font-weight:400;font-size:22px;overflow-wrap:anywhere}.slot .off{color:#6f8a2c}
+.slot .row{width:100%;margin-top:auto;gap:6px}
+.mini{background:var(--ink);color:var(--pale);border:0;padding:6px 2px;min-height:40px;font-size:18px}
 .btn.big{font:14px/1 var(--big);min-height:58px}
 .picking{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--ink);color:var(--pale);padding:6px 10px;margin-bottom:12px}.picking .link{color:inherit;padding:4px 0}
 .scene{display:grid;gap:10px}
@@ -116,7 +120,7 @@ dialog::backdrop{background:rgba(35,38,94,.75)}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));margin:auto;max-width:440px;background:var(--ink);color:var(--pale);padding:12px 14px;z-index:9}
 progress{width:100%;height:18px;accent-color:var(--ink)}
 [hidden]{display:none!important}
-@media(prefers-reduced-motion:reduce){.bar i,.pv canvas:first-child{transition:none}}
+@media(prefers-reduced-motion:reduce){.slot.empty i{animation:none}.bar i,.pv canvas:first-child{transition:none}}
 </style></head><body>
 <div class="shell">
 <header><h1>CARD<br>BATTLE</h1><div id="worth" aria-live="polite"><small>&nbsp;</small><b>&nbsp;</b></div></header>
@@ -434,12 +438,12 @@ $('newOpp').onclick=guard(async()=>{if(busy)return;$('log').replaceChildren();st
 
 // ---- setting up: a card for each side, then Fight! ----
 // Teams (#4): each side becomes a list. The slot keeps showing the active card, with the rest in a small row under it.
-const SIDE={m:{path:'/api/set-player',key:'me',label:'Your card',title:'Choose your card'},o:{path:'/api/set-opponent',key:'opp',label:"The board's card",title:"Choose the board's card"}};
+const SIDE={m:{path:'/api/set-player',key:'me',label:'You',title:'Choose your card'},o:{path:'/api/set-opponent',key:'opp',label:'The board',title:"Choose the board's card"}};
 let finding=null;   // side waiting for a random card
 function drawSlots(){
   for(const w of['m','o']){const S=SIDE[w],f=state[S.key],foe=state[SIDE[w==='m'?'o':'m'].key];let box;
-    if(finding===w)box=el('div',{className:'slot empty'},el('small',{},S.label),'Finding a card...');
-    else if(!f)box=el('button',{className:'slot empty',onclick:guard(()=>choose(w))},el('small',{},S.label),el('b',{},'?'),'Choose');
+    if(finding===w)box=el('div',{className:'slot empty'},el('small',{},S.label),el('b',{},'?'),el('i',{},'Finding'));
+    else if(!f)box=el('button',{className:'slot empty',onclick:guard(()=>choose(w))},el('small',{},S.label),el('b',{},'?'),el('i',{},'\u25bc Choose'));
     else{const pic=el('canvas',{width:50,height:50,className:'pal'});drawScene(pic,fromHex(f.card.sprite));
       box=el('div',{className:'slot'},el('small',{},S.label),pic,el('strong',{},f.card.name),el('span',{},sym(f.card.type),` HP ${f.card.hp}`),foe?el('div',{className:'chips',style:'justify-content:center;margin:0'},...chips(f.card,foe.card)):null,
         el('div',{className:'row'},el('button',{className:'mini',onclick:guard(()=>choose(w))},'Change'),el('button',{className:'mini',onclick:guard(async()=>{state=await api('/api/clear',{side:S.key});drawBattle();showWorth()})},'Clear')))}
@@ -527,7 +531,7 @@ function showCard(c,{variants:vs,slot}={}){
     el('div',{className:'stack'},
       ...(fights(c)?useAs().map(([label,w],i)=>el('button',{className:'btn'+(i?' alt':''),onclick:run(async()=>use(w,w==='m'||slot!=null?{slot:await save()}:(await ready,{...c,sprite:toHex(sprite)})))},label)):[]),
       slot==null?el('button',{className:'btn alt',onclick:run(async()=>{slot=await save();if(picking)return toast(c.name+' is in your cards now.');d.close();go(addFrom);toast(c.name+' added to your cards.')})},picking==='o'?'Add it to my cards too':'Add to my cards'):
-        el('button',{className:'btn alt',onclick:run(async()=>{if(await ask('Remove '+c.name+'?','Its wins and losses go too.',['Remove it','yes'],['Keep it','no'])!=='yes')return;await api('/api/cards/delete',{slot,id:c.id});mine=[];d.close();await refresh();await loadCards()})},'Remove from my cards'),
+        picking?null:el('button',{className:'btn alt',onclick:run(async()=>{if(await ask('Remove '+c.name+'?','Its wins and losses go too.',['Remove it','yes'],['Keep it','no'])!=='yes')return;await api('/api/cards/delete',{slot,id:c.id});mine=[];d.close();await refresh();await loadCards()})},'Remove from my cards'),
       el('button',{className:'btn alt',onclick:()=>d.close()},'Close'))));
   d.showModal();d.scrollTop=0}
 

@@ -30,7 +30,7 @@
 #include <ArduinoJson.h>
 #include "page.h"
 
-#define FW_VERSION "0.7.1"
+#define FW_VERSION "0.7.2"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button

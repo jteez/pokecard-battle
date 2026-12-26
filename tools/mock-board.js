@@ -6,7 +6,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = 8788, PAGE = path.join(__dirname, '..', 'page.h');
 const SPECIAL = 3, MAX_ENERGY = 8;
-const HEAL = 1, ENERGY = 2, BLOCKED = 6, BURNED = 8;   // Effect in card-battle.ino
+const HEAL = 1, ENERGY = 2, ASLEEP = 3, BLOCKED = 6, BURNED = 8, HURTS_SELF = 9, DRAINS = 10, RESTS = 11;   // Effect in card-battle.ino
 let slots = [], me = null, opp = null, phase = 'idle', won = false;
 
 const page = () => fs.readFileSync(PAGE, 'utf8').split('R"=====(')[1].split(')====="')[0];
@@ -22,52 +22,62 @@ function clean(j) {
   return { id: t(j.id || j.name, 28), variant: t(j.variant, 36), name: t(j.name, 40), set: t(j.set, 40), number: t(j.number, 16), img: t(j.img, 48),
     type: t(j.type, 12), hp: j.hp | 0, dex: j.dex | 0, weakType: t(j.weakType, 12), weakVal: j.weakVal | 0, weakMul: j.weakMul ? 1 : 0, resType: t(j.resType, 12), resVal: j.resVal | 0,
     pence: j.pence | 0, priceAt: j.priceAt | 0, wins: j.wins | 0, losses: j.losses | 0,
-    attacks: (j.attacks || []).slice(0, 4).map(a => ({ name: t(a.name || 'Attack', 28), cost: Math.min(a.cost | 0, MAX_ENERGY), damage: a.damage | 0, kind: a.damage ? Math.min(a.kind | 0, 2) : SPECIAL, ...(a.damage ? {} : { effect: Math.min(a.effect | 0, BURNED), flip: a.flip ? 1 : 0, amount: Math.min(a.amount | 0, 999) }) })),
+    attacks: (j.attacks || []).slice(0, 4).map(a => ({ name: t(a.name || 'Attack', 28), cost: Math.min(a.cost | 0, MAX_ENERGY), damage: a.damage | 0, kind: a.damage ? Math.min(a.kind | 0, 2) : SPECIAL, ...(!a.damage || a.effect || a.flip ? { effect: Math.min(a.effect | 0, a.damage ? RESTS : BURNED), flip: Math.min(a.flip | 0, 3), amount: Math.min(a.amount | 0, 999) } : {}) })),
+    rules: j.rules | 0, ...(j.type2 ? { type2: t(j.type2, 12) } : {}), ...(j.weakType2 ? { weakType2: t(j.weakType2, 12) } : {}), ...(j.resType2 ? { resType2: t(j.resType2, 12) } : {}),
     sprite: j.sprite || '0'.repeat(576) };
 }
 const findSlot = c => slots.findIndex(s => s && s.id === c.id && s.variant === c.variant);
 const start = () => {
   if (me) { me.hp = me.card.hp; me.energy = 1; }
   if (opp) { opp.hp = opp.card.hp; opp.energy = 0; }
-  for (const f of [me, opp]) if (f) { f.miss = 0; f.hurt = 0; f.burn = false; }
+  for (const f of [me, opp]) if (f) { f.miss = 0; f.hurt = 0; f.burn = false; f.rest = 0; }
 };
 const fight = () => { if (!me || !opp) fail(409, 'Pick both cards first'); start(); phase = 'ready'; lastReply = null; return state(); };
 const gain = (a, n) => { const was = a.energy; a.energy = Math.min(a.energy + n, MAX_ENERGY); return a.energy - was; };
-const blow = b => ({ charge: false, name: '', damage: 0, heal: 0, roll: -1, weak: false, resist: false, selfOnly: false, effect: 0, worked: false, missed: false, amount: 0, ...b });
+const blow = b => ({ charge: false, name: '', damage: 0, heal: 0, roll: -1, weak: false, resist: false, selfOnly: false, effect: 0, worked: false, missed: false, amount: 0, coin: -1, flip: 0, failed: false, self: 0, ...b });
 const after = b => ({ ...b, hp: [me.hp, opp.hp], en: [me.energy, opp.energy] });
 const charge = a => { gain(a, 1); return blow({ charge: true }); };
-const missTurn = a => { a.miss = 2; gain(a, 1); return blow({ missed: true }); };
+const missTurn = a => { a.miss = 2; a.rest = 0; gain(a, 1); return blow({ missed: true }); };
 const suffer = a => { const was = a.hp; a.hp = Math.max(0, a.hp - a.hurt); if (a.burn && rnd(2)) { a.hurt = 0; a.burn = false; } return was - a.hp; };
-function special(a, d, m, b) {
-  b.effect = m.effect || HEAL; b.selfOnly = b.effect <= ENERGY; b.amount = m.amount; b.worked = true;
-  if (m.flip) { b.roll = rnd(2); b.worked = !!b.roll; }
-  if (!b.worked) return b;
-  if (b.effect === HEAL) { const was = a.hp; a.hp = Math.min(a.card.hp, a.hp + (m.amount || Math.max(10, Math.floor(a.card.hp * Math.max(m.cost, 1) / 100) * 10))); b.heal = a.hp - was; }
+function applyEffect(a, d, m, i, b) {
+  const was = a.hp; b.worked = true;
+  if (b.effect === HEAL) { a.hp = Math.min(a.card.hp, a.hp + (m.amount || Math.max(10, Math.floor(a.card.hp * Math.max(m.cost, 1) / 100) * 10))); b.heal = a.hp - was; }
   else if (b.effect === ENERGY) b.amount = gain(a, m.amount);
-  else if (b.effect <= BLOCKED) { if (d.miss) b.worked = false; else d.miss = 1; }
-  else if (d.hurt >= m.amount) b.worked = false;
-  else { d.hurt = m.amount; d.burn = b.effect === BURNED; }
-  return b;
+  else if (b.effect <= BLOCKED) { if (d.miss || d.hp <= 0) b.worked = false; else d.miss = 1; }
+  else if (b.effect <= BURNED) { if (d.hurt >= m.amount || d.hp <= 0) b.worked = false; else { d.hurt = m.amount; d.burn = b.effect === BURNED; } }
+  else if (b.effect === HURTS_SELF) a.hp = Math.max(0, a.hp - m.amount);
+  else if (b.effect === DRAINS) { b.worked = a.energy > 0; a.energy = 0; }
+  else if (b.effect === RESTS) a.rest = m.amount ? i + 1 : 255;
+  b.self = a.hp - was;
 }
+const isType = (c, t) => !!t && (c.type === t || c.type2 === t);
 const pointless = (a, d, m) => m.effect <= HEAL ? a.hp === a.card.hp : m.effect === ENERGY ? a.energy >= MAX_ENERGY - 1 : m.effect <= BLOCKED ? !!d.miss : d.hurt >= m.amount;
 function strike(a, d, i) {
   const m = a.card.attacks[i], b = blow({ name: m.name });
   a.energy -= m.cost;
-  if (!m.damage) return special(a, d, m, b);
+  b.effect = !m.damage && !m.effect ? HEAL : m.effect || 0; b.selfOnly = !m.damage && b.effect <= ENERGY; b.amount = m.amount || 0; b.flip = m.flip || 0;
+  if (b.flip) b.coin = rnd(2);
+  const works = b.effect && (!b.flip || (b.flip === 3 ? !b.coin : b.coin));
+  if (b.flip === 2 && !b.coin) { b.failed = true; return b; }
+  if (!m.damage) { if (works) applyEffect(a, d, m, i, b); return b; }
   let dmg = m.damage;
   if (m.kind === 1) { b.roll = rnd(2); if (b.roll) dmg += Math.max(10, Math.floor((Math.floor(dmg / 2) + 9) / 10) * 10); }
   if (m.kind === 2) { b.roll = 1 + rnd(3); dmg *= b.roll; }
-  if (a.card.type) {
-    if (d.card.weakVal && d.card.weakType === a.card.type) { b.weak = true; dmg = d.card.weakMul ? dmg * d.card.weakVal : dmg + d.card.weakVal; }
-    if (d.card.resVal && d.card.resType === a.card.type) { b.resist = true; dmg = Math.max(0, dmg - d.card.resVal); }
+  {
+    if (d.card.weakVal && (isType(a.card, d.card.weakType) || isType(a.card, d.card.weakType2))) { b.weak = true; dmg = d.card.weakMul ? dmg * d.card.weakVal : dmg + d.card.weakVal; }
+    if (d.card.resVal && (isType(a.card, d.card.resType) || isType(a.card, d.card.resType2))) { b.resist = true; dmg = Math.max(0, dmg - d.card.resVal); }
   }
-  b.damage = dmg; d.hp = Math.max(0, d.hp - dmg); return b;
+  b.damage = dmg; d.hp = Math.max(0, d.hp - dmg);
+  if (works) applyEffect(a, d, m, i, b);
+  return b;
 }
 function boardTurn() {
-  gain(opp, 1); opp.miss = 0;
+  gain(opp, 1); opp.miss = 0; const rest = opp.rest; opp.rest = 0;
   const can = []; let best = 0, later = 0;
   opp.card.attacks.forEach((a, i) => {
+    if (rest === 255 || rest === i + 1) return;
     if (!a.damage && pointless(opp, me, a)) return;
+    if (a.effect === HURTS_SELF && !a.flip && opp.hp <= a.amount && me.hp > a.damage) return;
     if (a.cost <= opp.energy) { can.push(i); best = Math.max(best, a.damage); } else later = Math.max(later, a.damage);
   });
   return !can.length || (later > best && rnd(100) < 35) ? charge(opp) : strike(opp, me, can[rnd(can.length)]);
@@ -103,13 +113,13 @@ const routes = {
     if (Number.isInteger(j.turn)) { if (j.turn + 1 === turn && lastReply) return lastReply; if (j.turn !== turn) fail(409, 'That move is out of date'); }
     if (phase !== 'ready') fail(409, phase === 'over' ? 'The battle is over' : 'Pick both cards first');
     const m = me.card.attacks[j.attack];
-    if (!j.charge) { if (!m) fail(400, 'No such attack'); if (m.cost > me.energy) fail(409, 'Not enough energy for that attack'); }
-    if (me.miss === 2) me.miss = 0;
+    if (!j.charge) { if (!m) fail(400, 'No such attack'); if (m.cost > me.energy) fail(409, 'Not enough energy for that attack'); if (me.rest === 255 || me.rest === j.attack + 1) fail(409, 'It has to rest from that this turn'); }
+    if (me.miss === 2) me.miss = 0; me.rest = 0;
     const attack = after(j.charge ? charge(me) : strike(me, opp, j.attack)), mine = me.hp;
     let counterAttack = null, extraAttack = null; const hurt = [0, 0];
-    if (opp.hp > 0) {
+    if (opp.hp > 0 && me.hp > 0) {
       let b = opp.miss === 1 ? missTurn(opp) : boardTurn(); if (me.hp > 0) gain(me, 1); counterAttack = after(b);
-      if (me.miss === 1 && me.hp > 0) { me.miss = 2; b = boardTurn(); if (me.hp > 0) gain(me, 1); extraAttack = after(b); }
+      if (me.miss === 1 && me.hp > 0 && opp.hp > 0) { me.miss = 2; me.rest = 0; b = boardTurn(); if (me.hp > 0) gain(me, 1); extraAttack = after(b); }
     }
     if (opp.hp > 0 && me.hp > 0) { hurt[1] = suffer(opp); if (opp.hp > 0) hurt[0] = suffer(me); }
     if (!opp.hp || !me.hp) {

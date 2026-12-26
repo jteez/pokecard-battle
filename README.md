@@ -57,6 +57,8 @@ opponents you find online, aren't added to your cards.
 - Attacks with no damage number do what the card says: heal, gain energy, make the other side miss a turn
   (asleep, paralysed, confused or blocked), or hurt it every turn (poison and burns). If that needs a deck or a
   bench, the Pokemon gains a little energy instead.
+- Attacks with damage can do one of those as well, or have a price: hurting itself, using up all its energy, or
+  resting next turn. "Discard 2 energy" needs no rule, because every attack here uses up its cost.
 - Weakness and resistance work as printed. On the phone, **weak** and **resists** turn black when they count in
   this battle, and an attack shows its real damage, like `30 ▸ 60`. You can hide this under **More**.
 - Each card type has its own attack effect, on the little screen and on the phone.

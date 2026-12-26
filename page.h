@@ -1,3 +1,6 @@
+// Copyright (C) 2026 James Thomsit
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The phone page. It is stored in the board's flash and runs in the phone's browser.
 // The browser (not the board) talks to the internet:
 //   api.tcgdex.net             card details, pictures and prices

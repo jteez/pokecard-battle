@@ -1,3 +1,5 @@
+// Copyright (C) 2026 James Thomsit
+// SPDX-License-Identifier: GPL-3.0-only
 // Saves what the little screen is showing as a picture, in its real colours.
 //   node tools/screenshot.js 192.168.1.50 [screen.svg] [number to take, 250 ms apart]
 const fs = require('fs');

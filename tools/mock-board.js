@@ -1,3 +1,5 @@
+// Copyright (C) 2026 James Thomsit
+// SPDX-License-Identifier: GPL-3.0-only
 // Pretends to be the board, so the phone page can be tested on a PC without hardware.
 //   node tools/mock-board.js        then open http://localhost:8788
 // It serves the page straight out of page.h and copies the rules and API in card-battle.ino.

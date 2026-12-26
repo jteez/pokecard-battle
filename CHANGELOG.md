@@ -1,0 +1,17 @@
+# Changelog
+
+Built over Christmas 2026. Dates and times are in the commits.
+
+## 0.12.0
+First public version. New front page, and a new greeting when a phone connects.
+
+## 26 December 2026
+- **0.11** Attacks do everything the card says: sleep, poison, healing, and the price of the big ones. Cards with two weaknesses use both
+- **0.10** Scan a code to start. The set-up page pops up on modern Android phones
+- **0.9** YOU and RIVAL labels, so it's clear who's who
+- **0.8** Search by name that forgives spelling, sound effects, and attacks without damage that do what the card says
+- **0.7** Pick a card for each side, random fair fights, and coping with bad Wi-Fi
+
+## 25 December 2026
+- **0.6** New battle screen: type symbols, real damage on the buttons, and the menu at the top
+- **0.5** The first version that was played: card lookup, battles on both screens, attack effects, saved cards and backups

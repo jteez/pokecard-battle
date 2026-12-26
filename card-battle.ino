@@ -1,4 +1,6 @@
 // Card Battle - Pokemon card battles between your phone and an ESP8266 with a small OLED.
+// Copyright (C) 2026 James Thomsit
+// SPDX-License-Identifier: GPL-3.0-only
 //
 // The phone looks cards up, makes the sprite and shows the battle. The board is the opponent: it
 // keeps the score, picks its own moves, draws the OLED and stores the card collection in flash.
@@ -12,8 +14,8 @@
 // OLED PINS: found automatically at start-up. IdeaSpark ESP8266 v3.2 is SDA=12, SCL=14; HW-364 and
 //            HW-36A boards are the other way round. Add a pair to OLED_PINS for any other board.
 //
-// FIRST USE: scan the code on the screen, or join the "poke1" Wi-Fi on your phone, then choose your home Wi-Fi (2.4 GHz),
-//            then go back to your home Wi-Fi and open the address shown on the OLED.
+// FIRST USE: scan the code on the screen, or join the "poke1" Wi-Fi on your phone. Choose your home
+//            Wi-Fi (2.4 GHz), go back to it on your phone, then scan the code again to play.
 //            If Chrome says the page timed out, allow it to use "nearby devices" (see README.md).
 //
 // FLASH BUTTON: hold 4 seconds to open the Wi-Fi setup hotspot again. Battles are run from the phone.
@@ -31,7 +33,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.11.2"
+#define FW_VERSION "0.12.0"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -987,7 +989,7 @@ void drawBall(int cx, int cy, float angle) {
 void drawReady() {
   unsigned long t = millis() - phoneSinceMs;
   int w = wobble(t % 3000);
-  drawBanner("Pokemon ready!", min(t, 1000UL));
+  drawBanner("A challenger appears!", min(t, 1000UL));
   drawBall(26 + w / 3, 40, w * 0.055f);
   drawWrapped(phase == PH_OVER ? "Ready for the next battle?" : "Phone found! Pick a card to start", 56, 18, 12, 4);
   { display.setCursor(56, 56); display.print(String(cardCount) + (cardCount == 1 ? " card" : " cards")); }

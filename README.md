@@ -38,6 +38,16 @@ network and password.
 While a phone has the page open, the screen says **Pokemon ready!** It goes back to the connect screen when
 it hasn't heard from a phone for 30 seconds.
 
+## Setting up a battle
+
+Choose a card for each side, then press **Fight!** Each one can come from your cards, be added by number, or be random:
+
+- **A fair fight** finds a card with similar HP. The phone plays the match 300 times to check that either side could win.
+- **Surprise me** can be anything at all.
+
+Random picks from your own cards. Under **More** you can let it use every Pokemon card there is. Those, and
+opponents you find online, aren't added to your cards.
+
 ## Rules
 
 - You both gain 1 energy a turn. Attacks spend the energy printed on the card.
@@ -77,3 +87,17 @@ None of them needs an account. The board itself never goes online.
 `node tools/mock-board.js`, then open `http://localhost:8788`. It serves the page from `page.h` and
 copies the board's rules, so if you change the rules in the sketch, change them there too. The
 attack effects (`fxShape`) and type symbols (`TYPE_ICON`, `SYMBOLS`) are in both `card-battle.ino` and `page.h`.
+
+## Changing the phone page
+
+Edit `page.h`, then run `node tools/pack-page.js` before uploading. It squashes the page into `page_gz.h` so
+it loads faster. If you skip it, the board notices and sends the full-size page, which still works.
+
+## Licence
+
+Copyright (C) 2026 James Thomsit. The code is free software under the [GNU GPL, version 3](LICENSE): use it,
+change it and share it, but if you release a changed version, release its code under the same licence.
+
+This is a non-commercial hobby project. It isn't connected with or endorsed by Nintendo or The Pokemon Company.
+Pokemon names, artwork and cards belong to their owners. None are included here: the phone looks them up when
+someone plays.

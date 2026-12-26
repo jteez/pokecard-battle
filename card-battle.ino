@@ -31,7 +31,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.10.1"
+#define FW_VERSION "0.10.2"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -1369,7 +1369,8 @@ void sendSetupPage() {
   for (int a = 0, b; (b = networksFound.indexOf('\n', a)) >= 0; a = b + 1)
     h += "<button type='button' onclick=\"document.getElementById('ssid').value=this.textContent\">" + htmlEsc(networksFound.substring(a, b)) + "</button>";
   h += "</div>";
-  h += "<label for='pass'>Password</label><input id='pass' name='pass' type='password' maxlength='64' autocapitalize='none' autocorrect='off'>";
+  h += "<label for='pass'>Password</label><div style='display:flex;gap:8px'><input id='pass' name='pass' type='password' maxlength='64' autocapitalize='none' autocorrect='off' autocomplete='off' spellcheck='false' style='flex:1;min-width:0'>";
+  h += "<button type='button' style='width:auto;margin:0;padding:0 16px' onclick=\"var p=document.getElementById('pass'),s=p.type=='password';p.type=s?'text':'password';this.textContent=s?'Hide':'Show'\">Show</button></div>";
   if (strlen(cfg.pass)) h += "<div class='hint'>Leave blank to keep the saved password.</div>";
   h += "<button type='submit'>Save and connect</button></form>";
   h += "<p class='hint'>This board only sees 2.4 GHz Wi-Fi. Names and passwords are case-sensitive.</p>";

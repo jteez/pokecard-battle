@@ -24,7 +24,7 @@ old picture, the Serial Monitor (115200) says whether it was found.
 
 1. Point your phone's camera at the code on the little screen. It joins the board's own Wi-Fi, `poke1`.
    (If there's another board setting up nearby, this one is `poke2`, and so on.)
-2. The setup page should pop up. If not, scan the new code on the screen, or open `http://192.168.4.1`.
+2. The setup page should pop up. If not, scan the new code on the screen, or open `http://4.3.2.1`.
 3. Pick your home Wi-Fi (2.4 GHz only) and type its password.
 4. Put your phone back on your home Wi-Fi, then scan the code or open the address on the little screen.
    `http://cardbattle.local` works on most phones too.

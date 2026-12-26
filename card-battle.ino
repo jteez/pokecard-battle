@@ -31,7 +31,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.10.0"
+#define FW_VERSION "0.10.1"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -172,7 +172,10 @@ struct NodeConfig {
 enum Phase { PH_IDLE, PH_READY, PH_OVER };   // choosing cards, fighting, finished
 
 const byte DNS_PORT = 53;
-IPAddress apIP(192, 168, 4, 1);
+// Not the usual 192.168.4.1. Android phones looked up that address but never asked it for a page, so they
+// never offered to open the set-up page. They appear to write off a sign-in page at a private address.
+#define AP_ADDRESS "4.3.2.1"
+IPAddress apIP(4, 3, 2, 1);
 
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 ESP8266WebServer server(80);
@@ -1091,7 +1094,7 @@ void drawQr(const String& text) {
 // Nobody is playing yet: show how to connect. 1: join the board's own Wi-Fi. 2: open the set-up page.
 // 3, once it's on the home Wi-Fi: open the game.
 void drawWaiting() {
-  if (WiFi.status() == WL_CONNECTED) {
+  if (WiFi.status() == WL_CONNECTED && !(apActive && apHoldStartMs)) {
     String ip = WiFi.localIP().toString();
     String cards = String(cardCount) + (cardCount == 1 ? " card GBP " : " cards GBP ") + pounds(totalPence);
     drawBanner(!storageOk ? "Set flash to FS:2MB" : cardCount && millis() / 4000 % 3 == 2 ? cards.c_str() : "Scan to join battle", 1000);
@@ -1102,13 +1105,13 @@ void drawWaiting() {
   } else if (apActive) {
     bool joined = WiFi.softAPgetStationNum() > 0;
     drawBanner(joined ? "Now scan this" : "Scan to start", 1000);
-    drawQr(joined ? String("HTTP://192.168.4.1") : "WIFI:S:" + apName + ";;");
+    drawQr(joined ? String("HTTP://" AP_ADDRESS) : "WIFI:S:" + apName + ";;");
     if (!joined && strlen(cfg.ssid) && wifiResult.length() && millis() / 3000 % 2) {   // why the last try didn't work
       drawWrapped((oledText(cfg.ssid).substring(0, 12) + ": " + wifiResult).c_str(), 54, 18, 12, 5);
     } else {
       display.setCursor(54, 20); display.print(joined ? "Opens the" : "Join my");
       display.setCursor(54, 30); display.print(joined ? "set-up page" : "Wi-Fi:");
-      display.setCursor(54, 46); display.print(joined ? "192.168.4.1" : apName.c_str());
+      display.setCursor(54, 46); display.print(joined ? AP_ADDRESS : apName.c_str());
     }
   } else {
     drawBanner("Card battle", 1000);
@@ -1179,7 +1182,7 @@ void drawScreen() {
     drawWho(WHO_YOU);
     display.setCursor(81, 18); display.print("Your go!");
     for (int i = 0; i < me.energy && i < MAX_ENERGY; i++) display.fillRect(101 + i % 4 * 7, 55 + i / 4 * 5, 5, 4, WHITE);   // energy
-  } else if (storageOk && phoneHere()) {
+  } else if (storageOk && phoneHere() && !(apActive && apHoldStartMs)) {
     drawReady();
   } else {
     drawWaiting();
@@ -1386,6 +1389,7 @@ void saveWifi(const String& ssid, const String& pass) {
   pendingConnect = true;
   pendingConnectAt = millis() + 1500;   // let the reply reach the phone first
   savedAtMs = millis();
+  apHoldStartMs = 0;                    // the button opened the hotspot for this, so it can close now
   lastApRetryMs = pendingConnectAt;
 }
 
@@ -1784,7 +1788,7 @@ void handleClearCards() {
 void handleScreen() { sendJson(200, "{\"screen\":\"" + screenHex() + "\"}"); }
 
 void handleRoot() {
-  if (onHotspot()) { sendSetupPage(); return; }   // no internet on the hotspot, so no game there
+  if (onHotspot()) { Serial.println("Set-up page opened as " + server.hostHeader()); sendSetupPage(); return; }   // no internet here, so no game
   // The phone keeps its copy and asks each time whether it's still the latest one
   char tag[12];
   snprintf(tag, sizeof(tag), "\"%08x\"", PAGE_SUM);
@@ -1803,7 +1807,7 @@ void handleNotFound() {
   if (onHotspot()) {   // phones checking for internet get sent to the setup page
     Serial.println("Phone asked for " + server.hostHeader() + server.uri());
     server.sendHeader("Cache-Control", "no-store");
-    server.sendHeader("Location", "http://192.168.4.1/setup", true);
+    server.sendHeader("Location", "http://" AP_ADDRESS "/setup", true);
     server.send(302, "text/plain", "");
   } else {
     sendError(404, "Not found");

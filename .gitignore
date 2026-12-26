@@ -1,0 +1,8 @@
+build/
+*.bin
+*.elf
+*.map
+.idea/
+.vscode/
+# collections backed up from the board
+card-battle-*.json

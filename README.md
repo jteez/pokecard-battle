@@ -1,0 +1,78 @@
+# Card Battle
+
+Pokémon card battles between your phone and a small ESP8266 board with a two-colour OLED. You type a
+card's number on your phone and tap its picture. The board plays the opponent, keeps the score and
+stores your collection.
+
+## Put it on the board
+
+Open `card-battle.ino` in the Arduino IDE. `page.h` opens with it as a second tab.
+
+| Setting | Value |
+|---|---|
+| Board | NodeMCU 1.0 (ESP-12E Module) |
+| Flash Size | 4MB (FS:2MB OTA:~1019KB) |
+| Erase Flash | Only Sketch |
+
+Libraries: Adafruit GFX, Adafruit SSD1306 and ArduinoJson (version 7).
+
+The game finds the screen's two pins by itself. It tries IdeaSpark ESP8266 v3.2 boards (SDA 12, SCL 14)
+and HW-364 / HW-36A boards (the two swapped) first, then every other likely pair. If the screen stays blank or keeps an
+old picture, the Serial Monitor (115200) says whether it was found.
+
+## First use
+
+1. The screen shows a Wi-Fi name, `CardBattle-xxxx`. Join it on your phone.
+2. The setup page should pop up. If not, open `http://192.168.4.1`.
+3. Pick your home Wi-Fi (2.4 GHz only) and type its password.
+4. Put your phone back on your home Wi-Fi and open the address on the little screen.
+   `http://cardbattle.local` works on most phones too.
+
+**"Timed out" or "can't be reached"?** On newer Android phones Chrome asks to "connect to nearby devices"
+before it will open anything on your own network, and the board counts. Allow it. To change it later, go to
+the phone's Settings > Apps > Chrome > Permissions > Nearby devices.
+
+**Wi-Fi setup over USB:** with the board plugged into a PC, run `tools/set-wifi.ps1` in PowerShell and type the
+network and password.
+
+While a phone has the page open, the screen says **Pokemon ready!** It goes back to the connect screen when
+it hasn't heard from a phone for 30 seconds.
+
+## Rules
+
+- You both gain 1 energy a turn. Attacks spend the energy printed on the card.
+- **Charge** skips your attack for 1 extra energy.
+- `30+` attacks flip a coin for a bonus. `20×` attacks hit 1 to 3 times.
+- Attacks with no damage on the card heal instead.
+- Weakness and resistance work as printed.
+- Each card type has its own attack effect, on the little screen and on the phone.
+
+To make the attack effects longer or shorter, change `MS_FX` in the sketch and `STEP.fx` in `page.h` to
+the same number (thousandths of a second).
+
+The FLASH button starts a rematch. Hold it for 4 seconds to open the Wi-Fi setup again.
+
+## Your cards
+
+Every card you play is saved on the board, up to 1,600. They survive power-off and new uploads.
+Choosing "All Flash Contents" under Erase Flash, or a different Flash Size, wipes them, so use
+**More > Back up to a file** first.
+
+Values are Cardmarket's trend price in pounds. Condition and grading can change them a lot.
+
+## Services the phone uses
+
+| Service | For |
+|---|---|
+| TCGdex | Card details, pictures, prices |
+| PokéAPI sprites on GitHub | Sprites |
+| Frankfurter | Exchange rates |
+| Google Fonts | The pixel lettering |
+
+None of them needs an account. The board itself never goes online.
+
+## Testing without the board
+
+`node tools/mock-board.js`, then open `http://localhost:8788`. It serves the page from `page.h` and
+copies the board's rules, so if you change the rules in the sketch, change them there too. The
+attack effects are drawn by `fxShape` in both `card-battle.ino` and `page.h`.

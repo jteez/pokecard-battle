@@ -1,0 +1,1490 @@
+// Card Battle - Pokemon card battles between your phone and an ESP8266 with a small OLED.
+//
+// The phone looks cards up, makes the sprite and shows the battle. The board is the opponent: it
+// keeps the score, picks its own moves, draws the OLED and stores the card collection in flash.
+//
+// BEFORE UPLOADING (Arduino IDE)
+//   Board:      "NodeMCU 1.0 (ESP-12E Module)"   - an ESP-12F is the same chip
+//   Flash Size: "4MB (FS:2MB OTA:~1019KB)"       - the 2 MB is where the cards live
+//   Erase Flash: "Only Sketch"                   - "All Flash Contents" wipes your cards
+//   Libraries:  Adafruit GFX, Adafruit SSD1306, ArduinoJson (version 7)
+//
+// OLED PINS: found automatically at start-up. IdeaSpark ESP8266 v3.2 is SDA=12, SCL=14; HW-364 and
+//            HW-36A boards are the other way round. Add a pair to OLED_PINS for any other board.
+//
+// FIRST USE: join the "CardBattle-xxxx" Wi-Fi on your phone, choose your home Wi-Fi (2.4 GHz),
+//            then go back to your home Wi-Fi and open the address shown on the OLED.
+//            If Chrome says the page timed out, allow it to use "nearby devices" (see README.md).
+//
+// FLASH BUTTON: press = rematch. Hold 4 seconds = open the Wi-Fi setup hotspot again.
+
+#include <ESP8266WiFi.h>
+#include <ESP8266WebServer.h>
+#include <ESP8266mDNS.h>
+#include <DNSServer.h>
+#include <Wire.h>
+#include <EEPROM.h>
+#include <LittleFS.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <ArduinoJson.h>
+#include "page.h"
+
+#define FW_VERSION "0.5.1"
+
+const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
+#define BUTTON_PIN 0        // the FLASH button
+
+#define HOST_NAME "cardbattle"   // http://cardbattle.local
+
+// --- Wi-Fi timing ---
+#define AP_AFTER_MS       30000   // no Wi-Fi for this long -> open the setup hotspot
+#define AP_RETRY_MS       60000   // with the hotspot up, retry the saved network this often
+#define AP_FORCE_OFF_MS   120000  // connected this long -> close the hotspot even if a phone is on it
+#define AP_HOLD_MS        180000  // hotspot opened with the button stays up this long
+#define JOIN_TIMEOUT_MS   20000
+#define SAVE_RETRY_MS     10000
+#define SAVE_RETRY_FOR_MS 120000
+
+#define RESULT_MS         60000   // how long "You win" stays before the ready screen comes back
+#define PHONE_GONE_MS     30000   // no word from the phone page for this long -> back to the connect screen
+
+// --- Battle ---
+#define MAX_ENERGY   8
+#define MAX_ATTACKS  4
+#define SPRITE_W     48
+#define SPRITE_H     48
+#define SPRITE_BYTES (SPRITE_W / 8 * SPRITE_H)   // 288
+
+// How long each step shows. The phone uses the same numbers (page.h, STEP) to stay in time.
+#define MS_ENTER 1600
+#define MS_SAY   500
+#define MS_FX    2000    // attack effect, including the fades. Bigger = slower and longer
+#define MS_FADE  300     // how long the target takes to fade down, and back up again
+#define MS_BLOW  1300
+#define MS_SHAKE 1100    // the wobble after a hit (part of MS_BLOW)
+#define MS_KO    1800
+
+// --- Card storage ---
+// Cards are 1 KB records, 8 to a file, because a LittleFS file uses at least one 8 KB block.
+#define REC_SIZE        1024
+#define CARDS_PER_FILE  8
+#define MAX_CARDS       1600
+#define CARD_MAGIC      0xCA4D0001
+
+enum AttackKind { KIND_FIXED = 0, KIND_PLUS = 1, KIND_TIMES = 2, KIND_HEAL = 3 };
+
+struct Attack {
+  char name[28];
+  uint16_t damage;
+  uint8_t cost;      // energy
+  uint8_t kind;      // AttackKind
+};
+
+struct CardBody {
+  uint32_t magic;
+  uint32_t key;      // from id + variant; 0 = empty slot
+  uint32_t pence;    // value when last looked up
+  uint32_t priceAt;  // unix time of that value
+  uint16_t hp, dex, wins, losses;
+  int16_t  weakVal, resVal;
+  uint8_t  weakMul;  // 1 = multiply by weakVal, 0 = add it
+  uint8_t  attackCount;
+  char id[28];       // TCGdex id, e.g. base1-58
+  char variant[36];  // e.g. "1st edition shadowless"
+  char name[40];
+  char set[40];
+  char number[16];
+  char img[48];      // picture path on assets.tcgdex.net
+  char type[12], weakType[12], resType[12];
+  Attack attacks[MAX_ATTACKS];
+  uint8_t sprite[SPRITE_BYTES];
+};
+
+struct Card : CardBody {
+  uint8_t spare[REC_SIZE - sizeof(CardBody)];   // room for later fields without changing the layout
+};
+static_assert(sizeof(Card) == REC_SIZE, "a card record must be exactly REC_SIZE");
+
+struct Fighter {
+  Card c;
+  bool in;
+  int hp;
+  int energy;
+};
+
+struct Blow {        // what one side did in its turn
+  bool charge;
+  char name[28];
+  int damage, heal;
+  int roll;          // KIND_PLUS: 1 heads / 0 tails; KIND_TIMES: number of hits; -1 = no luck involved
+  bool weak, resist;
+  bool selfOnly;     // a healing move
+};
+
+enum Fx { FX_HIT, FX_GRASS, FX_FIRE, FX_WATER, FX_BOLT, FX_PSYCHIC, FX_FIGHT, FX_DARK, FX_METAL, FX_FAIRY,
+          FX_DRAGON, FX_HEAL, FX_CHARGE };
+
+enum SceneType { SC_ENTER, SC_SAY, SC_FX, SC_OPP_HP, SC_ME_HP, SC_KO };
+struct Scene {
+  SceneType type;
+  uint16_t ms;
+  int from, to;      // HP bar moves from -> to
+  int fx;            // attack effect, or -1
+  bool fxOnMe;       // it lands on the player, not the board's card
+  uint16_t fxAt, fxMs;   // how far into the effect this step starts, and the effect's full length
+  char text[64];     // blue area
+  char title[28];    // yellow band, black on yellow; blank = the opponent's name and HP
+};
+
+struct NodeConfig {
+  uint32_t magic;
+  char ssid[33];
+  char pass[65];
+} cfg;
+#define CFG_MAGIC 0xCA4DC0F1
+
+enum Phase { PH_IDLE, PH_READY, PH_OVER };
+
+const byte DNS_PORT = 53;
+IPAddress apIP(192, 168, 4, 1);
+
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+ESP8266WebServer server(80);
+DNSServer dnsServer;
+
+Fighter me, opp;
+Card work;                       // scratch record for loading and saving
+Phase phase = PH_IDLE;
+uint8_t oledAddr = 0x3C;
+bool iWon = false;
+
+uint32_t slotKey[MAX_CARDS];     // 0 = free
+int cardCount = 0;
+uint32_t totalPence = 0;
+bool storageOk = false;
+
+#define MAX_SCENES 8
+Scene scenes[MAX_SCENES];
+int sceneCount = 0, sceneNow = 0;
+unsigned long sceneStart = 0;
+int shownOppHp = 0, shownMeHp = 0;
+bool inverted = false;
+
+unsigned long overAtMs = 0;      // when the result came up
+int wifiDrops = 0;               // since starting
+uint16_t vccMin = 9999;          // lowest supply voltage seen, mV
+unsigned long slowestLoop = 0;
+
+unsigned long phoneSeenMs = 0;   // last time a phone page checked in (it does every 10 s)
+unsigned long phoneSinceMs = 0;  // when this visit started
+
+String apName;                   // "CardBattle-71bf"
+bool apActive = false;
+bool mdnsStarted = false;
+bool pendingConnect = false;
+unsigned long pendingConnectAt = 0;
+unsigned long lastConnectedMs = 0;
+unsigned long connectedSinceMs = 0;
+unsigned long lastApRetryMs = 0;
+unsigned long savedAtMs = 0;
+unsigned long joinStartedMs = 0;
+unsigned long apHoldStartMs = 0;  // hotspot opened with the button (0 = not)
+String wifiResult = "";
+String networksFound;              // names seen just before the hotspot opened, one per line
+WiFiEventHandler onJoin, onLeave; // log phones joining and leaving the hotspot
+int lastWifiStatus = -1;
+
+ADC_MODE(ADC_VCC);               // measure our own supply voltage, to spot a poor cable or charger
+
+// ---------------------------------------------------------------------------------------------
+// Text helpers
+// ---------------------------------------------------------------------------------------------
+String jsonEsc(const char* s) {
+  String o;
+  for (; *s; s++) {
+    char ch = *s;
+    if (ch == '"' || ch == '\\') { o += '\\'; o += ch; }
+    else if ((uint8_t)ch < 0x20) o += ' ';
+    else o += ch;
+  }
+  return o;
+}
+
+String htmlEsc(const String& s) {
+  String o;
+  for (unsigned i = 0; i < s.length(); i++) {
+    char ch = s[i];
+    if (ch == '&') o += "&amp;"; else if (ch == '<') o += "&lt;"; else if (ch == '>') o += "&gt;";
+    else if (ch == '"') o += "&quot;"; else if (ch == '\'') o += "&#39;"; else o += ch;
+  }
+  return o;
+}
+
+// Copy text into a fixed field without leaving half a UTF-8 character at the end
+void copyText(char* dst, size_t size, const char* src) {
+  if (!src) src = "";
+  strlcpy(dst, src, size);
+  size_t n = strlen(dst);
+  if (n < strlen(src)) {
+    while (n && ((uint8_t)dst[n - 1] & 0xC0) == 0x80) n--;
+    if (n && (uint8_t)dst[n - 1] >= 0xC0) n--;
+    dst[n] = 0;
+  }
+}
+
+// The OLED font is plain ASCII: turn the few accented characters on cards into something readable
+String oledText(const char* s) {
+  String o;
+  while (*s) {
+    uint8_t c = *s;
+    if (c < 0x80) { o += (char)c; s++; continue; }
+    uint8_t d = s[1], e = d ? s[2] : 0;
+    if (c == 0xC3 && d >= 0xA8 && d <= 0xAB) o += 'e';
+    else if (c == 0xC3 && d >= 0x88 && d <= 0x8B) o += 'E';
+    else if (c == 0xE2 && d == 0x99) o += e == 0x80 ? 'F' : e == 0x82 ? 'M' : '*';
+    else if (c == 0xE2 && d == 0x80) o += (e == 0x98 || e == 0x99) ? '\'' : '-';
+    s++;
+    while (((uint8_t)*s & 0xC0) == 0x80) s++;
+  }
+  return o;
+}
+
+int hexVal(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+bool hexToBytes(const char* hex, uint8_t* out, size_t n) {
+  if (strlen(hex) != n * 2) return false;
+  for (size_t i = 0; i < n; i++) {
+    int a = hexVal(hex[i * 2]), b = hexVal(hex[i * 2 + 1]);
+    if (a < 0 || b < 0) return false;
+    out[i] = a << 4 | b;
+  }
+  return true;
+}
+
+String pounds(uint32_t pence) {
+  char b[16];
+  snprintf(b, sizeof(b), "%lu.%02lu", (unsigned long)(pence / 100), (unsigned long)(pence % 100));
+  return b;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Card storage (LittleFS)
+// ---------------------------------------------------------------------------------------------
+String filePath(int slot) {
+  char p[12];
+  snprintf(p, sizeof(p), "/c/%03d", slot / CARDS_PER_FILE);
+  return p;
+}
+
+uint32_t keyOf(const char* id, const char* variant) {
+  uint32_t h = 2166136261u;
+  for (const char* s = id; *s; s++) h = (h ^ (uint8_t)*s) * 16777619u;
+  h = (h ^ '|') * 16777619u;
+  for (const char* s = variant; *s; s++) h = (h ^ (uint8_t)*s) * 16777619u;
+  return h ? h : 1;
+}
+
+bool readSlot(int slot, Card& c) {
+  if (slot < 0 || slot >= MAX_CARDS || !slotKey[slot]) return false;
+  File f = LittleFS.open(filePath(slot), "r");
+  if (!f) return false;
+  bool ok = f.seek((slot % CARDS_PER_FILE) * REC_SIZE, SeekSet) &&
+            f.read((uint8_t*)&c, REC_SIZE) == REC_SIZE && c.magic == CARD_MAGIC;
+  f.close();
+  return ok;
+}
+
+bool writeSlot(int slot, const Card& c) {
+  String p = filePath(slot);
+  File f = LittleFS.open(p, LittleFS.exists(p) ? "r+" : "w");
+  if (!f) return false;
+  bool ok = f.seek((slot % CARDS_PER_FILE) * REC_SIZE, SeekSet) &&
+            f.write((const uint8_t*)&c, REC_SIZE) == REC_SIZE;
+  f.close();
+  return ok;
+}
+
+void loadIndex() {
+  memset(slotKey, 0, sizeof(slotKey));
+  cardCount = 0; totalPence = 0;
+  for (int slot = 0; slot < MAX_CARDS; slot += CARDS_PER_FILE) {
+    File f = LittleFS.open(filePath(slot), "r");
+    if (!f) continue;
+    int n = min((int)(f.size() / REC_SIZE), CARDS_PER_FILE);
+    for (int i = 0; i < n; i++) {
+      uint32_t head[3];   // magic, key, pence
+      if (!f.seek(i * REC_SIZE, SeekSet) || f.read((uint8_t*)head, sizeof(head)) != sizeof(head)) break;
+      if (head[0] != CARD_MAGIC || !head[1]) continue;
+      slotKey[slot + i] = head[1];
+      cardCount++; totalPence += head[2];
+    }
+    f.close();
+    yield();
+  }
+}
+
+// Slot holding this card, or -1. Leaves the stored card in `found` when there is one.
+int findCard(const char* id, const char* variant, Card& found) {
+  uint32_t k = keyOf(id, variant);
+  for (int s = 0; s < MAX_CARDS; s++)
+    if (slotKey[s] == k && readSlot(s, found) && !strcmp(found.id, id) && !strcmp(found.variant, variant)) return s;
+  return -1;
+}
+
+// Save a new card or update the one already there. Returns the slot, or -1 when it can't be saved.
+int saveCard(const Card& c, uint32_t oldPence, int slot) {
+  bool isNew = slot < 0;
+  if (isNew) {   // the lowest free slot, so files never have gaps
+    for (slot = 0; slot < MAX_CARDS && slotKey[slot]; slot++) {}
+    if (slot == MAX_CARDS) return -1;
+  }
+  if (!writeSlot(slot, c)) return -1;
+  slotKey[slot] = c.key;
+  if (isNew) cardCount++;
+  totalPence += c.pence - oldPence;
+  return slot;
+}
+
+void clearCards() {
+  for (int slot = 0; slot < MAX_CARDS; slot += CARDS_PER_FILE) {
+    String p = filePath(slot);
+    if (LittleFS.exists(p)) LittleFS.remove(p);
+    yield();
+  }
+  loadIndex();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cards as JSON
+// ---------------------------------------------------------------------------------------------
+String cardJson(const Card& c, int slot, bool withSprite) {
+  String j;
+  j.reserve(withSprite ? 1400 : 800);
+  j += "{\"slot\":" + String(slot);
+  j += ",\"id\":\"" + jsonEsc(c.id) + "\",\"variant\":\"" + jsonEsc(c.variant) + "\"";
+  j += ",\"name\":\"" + jsonEsc(c.name) + "\",\"set\":\"" + jsonEsc(c.set) + "\",\"number\":\"" + jsonEsc(c.number) + "\"";
+  j += ",\"img\":\"" + jsonEsc(c.img) + "\",\"type\":\"" + jsonEsc(c.type) + "\"";
+  j += ",\"hp\":" + String(c.hp) + ",\"dex\":" + String(c.dex);
+  j += ",\"weakType\":\"" + jsonEsc(c.weakType) + "\",\"weakVal\":" + String(c.weakVal) + ",\"weakMul\":" + String(c.weakMul);
+  j += ",\"resType\":\"" + jsonEsc(c.resType) + "\",\"resVal\":" + String(c.resVal);
+  j += ",\"pence\":" + String(c.pence) + ",\"priceAt\":" + String(c.priceAt);
+  j += ",\"wins\":" + String(c.wins) + ",\"losses\":" + String(c.losses) + ",\"attacks\":[";
+  for (int i = 0; i < c.attackCount && i < MAX_ATTACKS; i++) {
+    const Attack& a = c.attacks[i];
+    if (i) j += ",";
+    j += "{\"name\":\"" + jsonEsc(a.name) + "\",\"cost\":" + String(a.cost) + ",\"kind\":" + String(a.kind) + ",\"damage\":" + String(a.damage) + "}";
+  }
+  j += "]";
+  if (withSprite) {
+    const char* d = "0123456789abcdef";
+    j += ",\"sprite\":\"";
+    for (int i = 0; i < SPRITE_BYTES; i++) { j += d[c.sprite[i] >> 4]; j += d[c.sprite[i] & 15]; }
+    j += "\"";
+  }
+  return j + "}";
+}
+
+bool cardFromJson(JsonObjectConst j, Card& c, String& err) {
+  memset(&c, 0, sizeof(c));
+  c.magic = CARD_MAGIC;
+  copyText(c.name, sizeof(c.name), j["name"] | "");
+  if (!c.name[0]) { err = "The card has no name"; return false; }
+  copyText(c.id, sizeof(c.id), j["id"] | "");
+  if (!c.id[0]) copyText(c.id, sizeof(c.id), c.name);
+  copyText(c.variant, sizeof(c.variant), j["variant"] | "");
+  copyText(c.set, sizeof(c.set), j["set"] | "");
+  copyText(c.number, sizeof(c.number), j["number"] | "");
+  copyText(c.img, sizeof(c.img), j["img"] | "");
+  copyText(c.type, sizeof(c.type), j["type"] | "");
+  copyText(c.weakType, sizeof(c.weakType), j["weakType"] | "");
+  copyText(c.resType, sizeof(c.resType), j["resType"] | "");
+  c.hp = constrain(j["hp"] | 0, 0, 999);
+  c.dex = constrain(j["dex"] | 0, 0, 9999);
+  c.weakVal = constrain(j["weakVal"] | 0, 0, 200);
+  c.weakMul = (j["weakMul"] | 0) ? 1 : 0;
+  c.resVal = constrain(j["resVal"] | 0, 0, 200);
+  c.pence = j["pence"] | 0UL;
+  c.priceAt = j["priceAt"] | 0UL;
+  c.wins = j["wins"] | 0;
+  c.losses = j["losses"] | 0;
+  for (JsonObjectConst m : j["attacks"].as<JsonArrayConst>()) {
+    if (c.attackCount == MAX_ATTACKS) break;
+    Attack& a = c.attacks[c.attackCount++];
+    copyText(a.name, sizeof(a.name), m["name"] | "Attack");
+    a.cost = constrain(m["cost"] | 0, 0, MAX_ENERGY);
+    a.damage = constrain(m["damage"] | 0, 0, 999);
+    a.kind = a.damage ? constrain(m["kind"] | 0, 0, 2) : KIND_HEAL;
+  }
+  const char* hex = j["sprite"] | "";
+  if (*hex && !hexToBytes(hex, c.sprite, SPRITE_BYTES)) { err = "The sprite must be 576 hex digits"; return false; }
+  c.key = keyOf(c.id, c.variant);
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Battle rules
+// ---------------------------------------------------------------------------------------------
+// - Each side gets 1 energy a turn. An attack uses up the energy it costs.
+// - Charging skips the attack for 1 extra energy.
+// - "30+" attacks flip a coin for a bonus. "20x" attacks hit 1 to 3 times.
+// - Attacks with no damage on the card heal instead.
+bool canFight(const Card& c) {
+  if (!c.hp) return false;
+  for (int i = 0; i < c.attackCount; i++) if (c.attacks[i].damage) return true;
+  return false;
+}
+
+void startBattle() {
+  me.hp = me.c.hp; opp.hp = opp.c.hp;
+  me.energy = 1; opp.energy = 0;    // the board gets its first energy when its turn starts
+  shownMeHp = me.hp; shownOppHp = opp.hp;
+  phase = me.in && opp.in ? PH_READY : PH_IDLE;
+}
+
+Blow charge(Fighter& a) {
+  Blow b = {};
+  b.charge = true; b.roll = -1;
+  a.energy = min(a.energy + 1, MAX_ENERGY);
+  return b;
+}
+
+Blow strike(Fighter& a, Fighter& d, int i) {
+  Blow b = {};
+  b.roll = -1;
+  const Attack& m = a.c.attacks[i];
+  strlcpy(b.name, m.name, sizeof(b.name));
+  a.energy -= m.cost;
+
+  if (m.kind == KIND_HEAL) {        // a tenth of full HP for each energy spent, in tens
+    int full = a.c.hp, share = full * max((int)m.cost, 1) / 10;
+    int before = a.hp;
+    a.hp = min(full, a.hp + max(10, share / 10 * 10));
+    b.heal = a.hp - before;
+    b.selfOnly = true;
+    return b;
+  }
+
+  int dmg = m.damage;
+  if (m.kind == KIND_PLUS) {
+    b.roll = random(2);
+    if (b.roll) dmg += max(10, (dmg / 2 + 9) / 10 * 10);
+  } else if (m.kind == KIND_TIMES) {
+    b.roll = random(1, 4);
+    dmg *= b.roll;
+  }
+  if (a.c.type[0]) {
+    if (d.c.weakVal && !strcmp(d.c.weakType, a.c.type)) {
+      b.weak = true;
+      dmg = d.c.weakMul ? dmg * d.c.weakVal : dmg + d.c.weakVal;
+    }
+    if (d.c.resVal && !strcmp(d.c.resType, a.c.type)) {
+      b.resist = true;
+      dmg = max(0, dmg - d.c.resVal);
+    }
+  }
+  b.damage = dmg;
+  d.hp = max(0, d.hp - dmg);
+  return b;
+}
+
+// The board's turn: a random attack it can afford. Sometimes it saves up for a bigger one.
+Blow opponentTurn() {
+  opp.energy = min(opp.energy + 1, MAX_ENERGY);
+  int can[MAX_ATTACKS], n = 0, best = 0, later = 0;
+  for (int i = 0; i < opp.c.attackCount; i++) {
+    const Attack& a = opp.c.attacks[i];
+    if (a.kind == KIND_HEAL && opp.hp == opp.c.hp) continue;   // nothing to heal
+    if (a.cost <= opp.energy) { can[n++] = i; best = max(best, (int)a.damage); }
+    else later = max(later, (int)a.damage);
+  }
+  if (!n || (later > best && random(100) < 35)) return charge(opp);
+  return strike(opp, me, can[random(n)]);
+}
+
+void recordResult() {
+  int s = findCard(me.c.id, me.c.variant, work);
+  if (s >= 0) { if (iWon) work.wins++; else work.losses++; writeSlot(s, work); }
+  s = findCard(opp.c.id, opp.c.variant, work);
+  if (s >= 0) { if (iWon) work.losses++; else work.wins++; writeSlot(s, work); }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Screen. Rows 0-15 are yellow, 16-63 blue.
+// ---------------------------------------------------------------------------------------------
+void clearScenes() {
+  sceneCount = sceneNow = 0;
+  shownOppHp = opp.hp; shownMeHp = me.hp;
+}
+
+void addScene(SceneType type, uint16_t ms, int from, int to, const String& text, const String& title = "") {
+  if (sceneCount == MAX_SCENES) return;
+  if (!sceneCount) sceneStart = millis();
+  Scene& s = scenes[sceneCount++];
+  s.type = type; s.ms = ms; s.from = from; s.to = to; s.fx = -1;
+  strlcpy(s.text, text.c_str(), sizeof(s.text));
+  strlcpy(s.title, title.c_str(), sizeof(s.title));
+}
+
+void setSceneFx(int fx, bool onMe, int at, int ms) {   // for the step just added
+  Scene& s = scenes[sceneCount - 1];
+  s.fx = fx; s.fxOnMe = onMe; s.fxAt = at; s.fxMs = ms;
+}
+
+// A hit: a damped wobble, like a spring settling. The swings go about 9, -7, 5, -4, 2, -2 pixels,
+// and each full swing takes longer than the last (0.21 s, 0.28 s, 0.41 s).
+int wobble(int t) {
+  if (t < 0 || t >= MS_SHAKE) return 0;
+  float s = t / 1000.0f;
+  float turns = 4.73f * (1 - expf(-s / 0.9f));                        // slowing down
+  return lroundf(10 * expf(-s / 0.42f) * sinf(6.2832f * turns));      // dying away
+}
+
+void drawBar(int x, int y, int w, int h, int hp, int full) {
+  display.drawRect(x, y, w, h, WHITE);
+  if (full > 0 && hp > 0) display.fillRect(x + 1, y + 1, max(1, (int)((long)(w - 2) * hp / full)), h - 2, WHITE);
+}
+
+// Word-wrapped text. cols = characters per line.
+void drawWrapped(const char* text, int x, int y, int cols, int maxLines) {
+  String s = text;
+  for (int line = 0; line < maxLines && s.length(); line++) {
+    int cut = s.length();
+    if (cut > cols) {
+      cut = s.lastIndexOf(' ', cols);
+      if (cut <= 0) cut = cols;
+    }
+    display.setCursor(x, y + line * 9);
+    display.print(s.substring(0, cut));
+    s = s.substring(cut);
+    s.trim();
+  }
+}
+
+void drawOpponentBand() {
+  display.setCursor(0, 0);
+  display.print(oledText(opp.c.name).substring(0, 14));
+  String h = String(shownOppHp) + "/" + String(opp.c.hp);
+  display.setCursor(128 - h.length() * 6, 0);
+  display.print(h);
+  drawBar(0, 9, 128, 6, shownOppHp, opp.c.hp);
+}
+
+// Big black letters on solid yellow, wiped in from the left
+void drawBanner(const char* text, int t) {
+  String n = text;
+  n.toUpperCase();
+  n = n.substring(0, 21);
+  int wide = n.length() <= 10 ? 2 : 1;
+  display.fillRect(0, 0, min(128, t * 128 / 250), 16, WHITE);
+  display.setTextColor(BLACK);
+  display.setTextSize(wide, 2);
+  display.setCursor((128 - (int)n.length() * 6 * wide + wide) / 2, 1);
+  display.print(n);
+  display.setTextSize(1);
+  display.setTextColor(WHITE);
+}
+
+// One-bit fading: the screen can't do half brightness, so pixels are switched off in an even
+// pattern. level 16 = all on, 8 = every other pixel, 0 = all off.
+bool ditherOn(int x, int y, int level) {
+  static const uint8_t b[] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+  return b[(y & 3) * 4 + (x & 3)] < level;
+}
+
+void fadeArea(int x0, int x1, int level) {   // blue area only
+  if (level >= 16) return;
+  for (int y = 16; y < 64; y++) for (int x = x0; x <= x1; x++) if (!ditherOn(x, y, level)) display.drawPixel(x, y, BLACK);
+}
+
+void drawSprite(int dx, int dy, const Fighter& f = opp) {
+  display.drawBitmap(dx, 16 + dy, f.c.sprite, SPRITE_W, SPRITE_H, WHITE);
+}
+
+// The player's side: a line or two of text, then the HP bar, always in the same place
+void drawMyPanel(const String& top) {
+  display.setTextColor(WHITE, BLACK);
+  drawWrapped(top.c_str(), 56, 17, 12, 3);
+  drawBar(56, 47, 70, 6, shownMeHp, me.c.hp);
+  display.setCursor(56, 56); display.print("YOU "); display.print(shownMeHp);
+  display.setTextColor(WHITE);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Attack effects: one per card type, drawn in a 48x48 box over whoever is being hit.
+// page.h has the same shapes (fxShape), so change both together.
+// ---------------------------------------------------------------------------------------------
+int fxFor(const char* type) {
+  static const char* const names[] = {"Colorless", "Grass", "Fire", "Water", "Lightning", "Psychic",
+                                      "Fighting", "Darkness", "Metal", "Fairy", "Dragon"};   // same order as Fx
+  for (int i = 0; i < 11; i++) if (!strcmp(type, names[i])) return i;
+  return FX_HIT;
+}
+
+int fxX = 0, fxGrow = 0, fxLevel = 16;
+uint16_t fxInk = WHITE;
+
+int fxRnd(uint32_t i, int n) {   // the same "random" number every time for the same i
+  i *= 2654435761u; i ^= i >> 15; i *= 2246822519u; i ^= i >> 13;
+  return i % n;
+}
+
+void fxBox(int x0, int y0, int x1, int y1) {   // clipped to the box
+  x0 = max(0, x0 - fxGrow); y0 = max(0, y0 - fxGrow); x1 = min(47, x1 + fxGrow); y1 = min(47, y1 + fxGrow);
+  if (x0 > x1 || y0 > y1) return;
+  if (fxLevel >= 16) { display.fillRect(fxX + x0, 16 + y0, x1 - x0 + 1, y1 - y0 + 1, fxInk); return; }
+  for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) if (ditherOn(x, y, fxLevel)) display.drawPixel(fxX + x, 16 + y, fxInk);
+}
+
+void fxDot(int x, int y, int r) {   // square up to 3 pixels wide, rounded above that
+  if (r < 2) { fxBox(x - r, y - r, x + r, y + r); return; }
+  fxBox(x - r, y - r + 1, x + r, y + r - 1);
+  fxBox(x - r + 1, y - r, x + r - 1, y + r);
+}
+
+void fxLine(int x0, int y0, int x1, int y1, int r) {
+  int n = max(1, max(abs(x1 - x0), abs(y1 - y0)));
+  for (int i = 0; i <= n; i++) fxDot(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, r);
+}
+
+void fxRay(int cx, int cy, float a, int r0, int r1, int w) {
+  float c = cosf(a), s = sinf(a);
+  fxLine(cx + (int)(c * r0), cy + (int)(s * r0), cx + (int)(c * r1), cy + (int)(s * r1), w);
+}
+
+void fxShape(int fx, int t, int ms) {
+  int p = t * 100 / ms;
+  switch (fx) {
+    case FX_GRASS:                                   // leaves whirl round
+      for (int i = 0; i < 10; i++) {
+        float a = i * 0.628f + t / 160.0f;
+        int r = 22 - (t / 25 + i * 7) % 16, x = 24 + (int)(cosf(a) * r), y = 24 + (int)(sinf(a) * r);
+        if (i & 1) fxLine(x - 2, y + 1, x + 1, y - 2, 1); else fxLine(x - 2, y - 2, x + 1, y + 1, 1);
+      }
+      break;
+    case FX_FIRE:                                    // tongues of flame, with embers above
+      for (int k = 0; k < 6; k++) {
+        int h = (16 + (int)(fabsf(sinf(t / 110.0f + k * 1.9f)) * 18)) * min(t + 60, 220) / 220;
+        for (int d = 0; d < h; d++) {
+          int x = 4 + k * 8 + (int)(sinf(t / 70.0f + k + d / 5.0f) * 3 * d / h), w = 4 * (h - d) / h;
+          fxBox(x - w, 47 - d, x + w, 47 - d);
+        }
+      }
+      for (int i = 0; i < 8; i++) fxDot(3 + fxRnd(i, 42), 30 - (t / 9 + fxRnd(i + 9, 30)) % 30, i & 1);
+      break;
+    case FX_WATER: {                                 // a wave rolls up over it, drops fall
+      int level = 46 - (int)(sinf(p * 0.0314f) * 26);
+      for (int x = 0; x < 48; x++) {
+        int y = level + (int)(sinf(x / 6.0f - t / 70.0f) * 3);
+        fxBox(x, y, x, 47);
+        for (int d = 6; !fxGrow && y + d < 47; d += 7)                    // ripples cut out of the wave
+          if ((x + d + t / 40) % 12 < 7 && ditherOn(x, y + d, fxLevel)) display.drawPixel(fxX + x, 16 + y + d, BLACK);
+      }
+      for (int i = 0; i < 7; i++) {
+        int y = (t / 7 + fxRnd(i, 60)) % 60 - 6, x = 3 + i * 7;
+        if (y < level - 4) { fxLine(x, y - 3, x, y, 0); fxDot(x, y, 1); }
+      }
+      break;
+    }
+    case FX_BOLT: {                                  // zigzag strikes, each in a new place
+      static const uint8_t at[] = {15, 33, 22, 36};
+      int n = min(3, t / 175), x = at[n], len = 14 + (t % 175) / 2;
+      const int8_t bolt[][2] = {{8, 0}, {-5, 21}, {6, 19}, {-7, 47}};
+      for (int i = 0; i < 3; i++)
+        if (bolt[i][1] < len) fxLine(x + bolt[i][0], bolt[i][1], x + bolt[i + 1][0], bolt[i + 1][1], 1);
+      x = at[(n + 1) % 4];
+      fxLine(x + 4, 4, x - 1, 14, 0); fxLine(x - 1, 14, x + 4, 13, 0); fxLine(x + 4, 13, x - 2, 26, 0);
+      if (len > 47) for (int i = 0; i < 4; i++) fxRay(at[n] - 7, 45, 3.5f + i * 0.75f, 5, 9, 0);
+      break;
+    }
+    case FX_PSYCHIC:                                 // rings spread out
+      for (int k = 0; k < 3; k++) {
+        int r = (t / 14 + k * 12) % 36, x0 = 24 + r, y0 = 24;
+        if (r > 2) for (int i = 1; i <= 16; i++) {
+          int x = 24 + (int)(cosf(i * 0.3927f) * r), y = 24 + (int)(sinf(i * 0.3927f) * r);
+          fxLine(x0, y0, x, y, k == 0 ? 1 : 0);
+          x0 = x; y0 = y;
+        }
+      }
+      break;
+    case FX_FIGHT: {                                 // three punches
+      static const uint8_t px[] = {14, 34, 24}, py[] = {16, 30, 22};
+      int n = min(2, t * 3 / ms), u = t - n * ms / 3;
+      for (int i = 0; i < 8; i++) fxRay(px[n], py[n], i * 0.785f, u / 25, 5 + u / 14, i & 1 ? 0 : 1);
+      break;
+    }
+    case FX_DARK:                                    // three black claw marks
+      for (int k = 0; k < 3; k++) {
+        int q = constrain((t - k * 120) * 100 / 220, 0, 100), x = 24 + k * 10;
+        if (q) fxLine(x, 2, x - 20 * q / 100, 2 + 42 * q / 100, 1);
+      }
+      break;
+    case FX_METAL: {                                 // two crossing cuts, then sparks
+      int a = min(100, t / 2), b = constrain((t - 220) / 2, 0, 100);
+      fxLine(4, 6, 4 + 40 * a / 100, 6 + 36 * a / 100, 1);
+      if (b) fxLine(44, 6, 44 - 40 * b / 100, 6 + 36 * b / 100, 1);
+      if (t > 420) for (int i = 0; i < 8; i++) fxRay(24, 24, i * 0.785f + 0.39f, (t - 420) / 11, (t - 420) / 9, 0);
+      break;
+    }
+    case FX_FAIRY:                                   // twinkling stars
+      for (int i = 0; i < 7; i++) {
+        int c = t / 5 + i * 37, q = c % 100, s = (q < 50 ? q : 100 - q) / 8, seed = i * 3 + c / 100 * 31;
+        int x = 6 + fxRnd(seed, 36), y = 6 + fxRnd(seed + 7, 36);
+        fxLine(x - s, y, x + s, y, 0); fxLine(x, y - s, x, y + s, 0);
+        if (s > 2) fxDot(x, y, 1);
+      }
+      break;
+    case FX_DRAGON:                                  // meteors
+      for (int i = 0; i < 5; i++) {
+        static const uint8_t to[] = {10, 30, 18, 38, 24};
+        int q = (t - i * 85) * 100 / 300;
+        if (q >= 0 && q <= 100) {
+          int x = to[i] + 14 - 14 * q / 100, y = 42 * q / 100;
+          fxLine(x, y, x + 3, y - 9, 1); fxLine(x + 3, y - 9, x + 6, y - 18, 0); fxDot(x, y, 3);
+        } else if (q > 100 && q < 170) {
+          for (int k = 0; k < 5; k++) fxRay(to[i], 43, 3.14f + k * 0.785f, (q - 100) / 6, (q - 100) / 5 + 3, 0);
+        }
+      }
+      break;
+    case FX_HEAL:                                    // plus signs float up
+      for (int i = 0; i < 7; i++) {
+        int life = (t / 8 + i * 43) % 100, x = 5 + i * 6, y = 46 - life * 44 / 100, w = i & 1;
+        fxLine(x - 2 - w, y, x + 2 + w, y, w); fxLine(x, y - 2 - w, x, y + 2 + w, w);
+      }
+      break;
+    case FX_CHARGE:                                  // sparks rush into a growing ball
+      for (int i = 0; i < 12; i++) {
+        int d = 4 + (100 - (t / 5 + i * 37) % 100) * 24 / 100;
+        fxRay(24, 24, i * 0.5236f, d, d + 5, 0);
+      }
+      fxDot(24, 24, 1 + p / 20);
+      break;
+    default: {                                       // a plain thump, twice
+      int u = t % (ms / 2);
+      for (int i = 0; i < 8; i++) fxRay(24, 24, i * 0.785f, u / 18, 3 + u / 14, i & 1 ? 0 : 1);
+    }
+  }
+}
+
+// Drawn twice: first a fatter outline, then the shape, so it shows up over lit and unlit pixels.
+// The target fades down, the effect fades in and plays, then both fade back. The shapes were drawn
+// for a faster clock, so they run at half speed.
+void drawFx(int fx, bool onMe, int t, int ms) {
+  int fade = constrain(min(t, ms - t) * 8 / MS_FADE, 0, 8);
+  if (!onMe) fadeArea(0, 47, 16 - fade);
+  else if (fx < FX_HEAL) fadeArea(52, 127, 16 - fade);
+  fxLevel = constrain(min(t - 150, ms - 150 - t) * 16 / 250, 0, 16);
+  if (!fxLevel) return;
+  t = (t - 150) / 2; ms = (ms - 300) / 2;
+  bool dark = fx == FX_DARK;                         // black marks with a lit edge
+  fxX = onMe ? 67 : 0;
+  fxGrow = 1; fxInk = dark ? WHITE : BLACK; fxShape(fx, t, ms);
+  fxGrow = 0; fxInk = dark ? BLACK : WHITE; fxShape(fx, t, ms);
+}
+
+bool phoneHere() { return phoneSeenMs && millis() - phoneSeenMs < PHONE_GONE_MS; }
+
+void phoneCheckedIn() {
+  if (!phoneHere()) { phoneSinceMs = millis(); Serial.println("Phone page open"); }
+  phoneSeenMs = max(1UL, millis());
+}
+
+// A Poke Ball, radius 20, tilted by `angle` radians
+void drawBall(int cx, int cy, float angle) {
+  const int c = 64 * cosf(angle), s = 64 * sinf(angle);
+  for (int y = -20; y <= 20; y++) for (int x = -20; x <= 20; x++) {
+    int r2 = x * x + y * y, side = (y * c - x * s) / 64;     // side < 0 = the top half
+    if (r2 > 410) continue;
+    bool on = r2 > 330 || side < -2;                         // outline and solid top
+    if (r2 <= 64) on = r2 <= 12 || r2 > 40;                  // the button
+    if (on) display.drawPixel(cx + x, cy + y, WHITE);
+  }
+}
+
+// A phone has the page open but there's no battle yet: the ball rocks every 3 seconds
+void drawReady() {
+  unsigned long t = millis() - phoneSinceMs;
+  int w = wobble(t % 3000);
+  drawBanner("Pokemon ready!", min(t, 1000UL));
+  drawBall(26 + w / 3, 40, w * 0.055f);
+  drawWrapped(phase == PH_OVER ? "Ready for the next battle?" : me.in ? "Your card is in. Pick me an opponent!" : "Phone found! Pick a card to start", 56, 18, 12, 4);
+  if (!me.in || phase == PH_OVER) { display.setCursor(56, 56); display.print(String(cardCount) + (cardCount == 1 ? " card" : " cards")); }
+}
+
+// The winner hops about under a banner, with stars, and the screen says what to do next
+void drawResult() {
+  int t = min(millis() - overAtMs, 60000UL);
+  const Fighter& w = iWon ? me : opp;
+  drawBanner(iWon ? "You win!" : "I win!", t);
+  drawSprite(0, abs((int)(4 * sinf(t / 260.0f))), w);
+  fxX = 0; fxLevel = 16;
+  if (iWon) {
+    int star = t / 2 % 5000;                       // twinkle at half speed, as in a battle
+    fxGrow = 1; fxInk = BLACK; fxShape(FX_FAIRY, star, 5000);
+    fxGrow = 0; fxInk = WHITE; fxShape(FX_FAIRY, star, 5000);
+  }
+  drawWrapped((oledText(w.c.name).substring(0, 12) + " wins!").c_str(), 56, 18, 12, 2);
+  if (t / 3000 % 2) drawWrapped("Press FLASH for a rematch", 56, 38, 12, 3);
+  else drawWrapped("Next battle: use your phone", 56, 38, 12, 3);
+}
+
+void drawWaiting() {
+  bool up = WiFi.status() == WL_CONNECTED;
+  display.setCursor(31, 0); display.print("CARD BATTLE");
+  display.setCursor(0, 8);
+  if (!storageOk) display.print("Set flash to FS:2MB");
+  else display.print(String(cardCount) + (cardCount == 1 ? " card " : " cards ") + "GBP " + pounds(totalPence));
+
+  if (up) {
+    if (me.in && !opp.in) drawWrapped("Your card is in. Pick me an opponent!", 0, 18, 21, 2);
+    else {                                          // which Wi-Fi the phone has to be on
+      String net = "Wi-Fi: " + oledText(cfg.ssid);
+      drawWrapped(net.c_str(), 0, 17, 21, 2);
+      if (net.length() <= 21) { display.setCursor(0, 29); display.print("Open on your phone:"); }
+    }
+    display.setCursor(0, 40); display.print("http://" + WiFi.localIP().toString());
+    display.setCursor(0, 52); display.print("or " HOST_NAME ".local");
+  } else if (apActive) {
+    bool showWhy = strlen(cfg.ssid) && wifiResult.length() && (millis() / 2500) % 2;
+    if (showWhy) {
+      drawWrapped(("Wi-Fi " + String(cfg.ssid) + ": " + wifiResult).c_str(), 0, 20, 21, 4);
+    } else {
+      display.setCursor(0, 18); display.print("Join this Wi-Fi:");
+      display.setCursor(0, 30); display.print(apName);
+      display.setCursor(0, 44); display.print("then open");
+      display.setCursor(0, 54); display.print("192.168.4.1");
+    }
+  } else {
+    drawWrapped(("Joining " + String(cfg.ssid) + "...").c_str(), 0, 24, 21, 3);
+  }
+}
+
+void setInvert(bool on) {
+  if (on != inverted) { inverted = on; display.invertDisplay(on); }
+}
+
+void drawScreen() {
+  unsigned long now = millis();
+  while (sceneNow < sceneCount && now - sceneStart >= scenes[sceneNow].ms) {   // step finished
+    Scene& s = scenes[sceneNow];
+    if (s.type == SC_OPP_HP) shownOppHp = s.to;
+    if (s.type == SC_ME_HP) shownMeHp = s.to;
+    sceneStart += s.ms;
+    sceneNow++;
+  }
+  if (sceneNow >= sceneCount) {
+    if (sceneCount) overAtMs = now;                  // the last step has just finished
+    sceneCount = sceneNow = 0;
+  }
+
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextColor(WHITE);
+  bool flash = false;
+
+  if (sceneCount) {
+    Scene& s = scenes[sceneNow];
+    int t = now - sceneStart;
+    int dx = 0, dy = 0;
+    // HP bars move during the first 700 ms of their step
+    if (s.type == SC_OPP_HP) shownOppHp = s.from + (long)(s.to - s.from) * min(t, 700) / 700;
+    if (s.type == SC_ME_HP) shownMeHp = s.from + (long)(s.to - s.from) * min(t, 700) / 700;
+    if (s.type == SC_ENTER) dx = max(0, 80 - t / 8);
+    if (s.type == SC_OPP_HP && s.to < s.from) {
+      dx = wobble(t);
+      flash = t < 100;
+    }
+    if (s.type == SC_FX && s.fxOnMe && s.fx < FX_HEAL && t < 500) dx = (int)(7 * sinf(t * 0.00628f));   // lunge
+    if (s.type == SC_KO && opp.hp <= 0) dy = min(48, t / 20);
+
+    if (s.title[0]) drawBanner(s.title, s.type == SC_FX ? 250 : t); else drawOpponentBand();
+    drawSprite(dx, dy);
+    if (s.type == SC_KO) {
+      display.setTextSize(2); display.setCursor(60, 20); display.print("KO!"); display.setTextSize(1);
+      drawWrapped(s.text, 54, 42, 12, 2);
+    } else {
+      bool myPanel = s.type == SC_ME_HP || (s.type == SC_FX && s.fxOnMe);
+      bool under = s.fx >= FX_HEAL && myPanel;         // charging and healing play behind the text
+      if (under) drawFx(s.fx, s.fxOnMe, t + s.fxAt, s.fxMs);
+      if (myPanel) drawMyPanel(s.type == SC_FX ? oledText(me.c.name).substring(0, 12) : String(s.text));
+      else if (s.type != SC_ENTER || dx == 0) drawWrapped(s.text, 56, 17, 12, 5);
+      if (s.fx >= 0 && !under) drawFx(s.fx, s.fxOnMe, t + s.fxAt, s.fxMs);
+    }
+  } else if (phase == PH_OVER && millis() - overAtMs < RESULT_MS) {
+    drawResult();
+  } else if (opp.in && phase != PH_OVER) {
+    drawOpponentBand();
+    drawSprite(0, (now / 600) % 2);
+    if (me.in) {
+      drawMyPanel(oledText(me.c.name).substring(0, 12));
+      for (int i = 0; i < me.energy && i < MAX_ENERGY; i++) display.fillRect(56 + i * 9, 32, 6, 6, WHITE);
+    } else drawWrapped("Waiting for your card", 56, 22, 12, 4);
+  } else if (storageOk && phoneHere()) {
+    drawReady();
+  } else {
+    drawWaiting();
+  }
+
+  setInvert(flash);
+  display.display();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Wi-Fi: station first, setup hotspot as the fallback
+// ---------------------------------------------------------------------------------------------
+// List the networks nearby. Searching takes the radio off the hotspot for a couple of seconds, so
+// it's done before the hotspot opens, never while a phone is on it.
+void findNetworks() {
+  networksFound = "";
+  int n = WiFi.scanNetworks(), shown = 0;
+  for (int i = 0; i < n && shown < 15; i++) {
+    String s = WiFi.SSID(i);
+    if (!s.length() || ("\n" + networksFound).indexOf("\n" + s + "\n") >= 0) continue;
+    networksFound += s + "\n";
+    shown++;
+  }
+  WiFi.scanDelete();
+  Serial.printf("%d networks nearby\n", shown);
+}
+
+void startAP() {
+  findNetworks();
+  WiFi.setAutoReconnect(false);          // a station hunting for a missing network disturbs the hotspot
+  WiFi.mode(strlen(cfg.ssid) ? WIFI_AP_STA : WIFI_AP);   // hotspot only, until there is a network to join
+  WiFi.softAPConfig(apIP, apIP, IPAddress(255, 255, 255, 0));
+  WiFi.softAP(apName.c_str());
+  dnsServer.start(DNS_PORT, "*", apIP);
+  apActive = true;
+  lastApRetryMs = millis();
+  Serial.println("Setup hotspot on: " + apName);
+}
+
+void stopAP() {
+  dnsServer.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  apActive = false;
+  apHoldStartMs = 0;
+  Serial.println("Setup hotspot off.");
+}
+
+void beginStation() {
+  if (!strlen(cfg.ssid)) return;
+  WiFi.hostname(HOST_NAME);
+  WiFi.begin(cfg.ssid, cfg.pass);
+  joinStartedMs = millis();
+  wifiResult = "joining";
+  Serial.println("Joining " + String(cfg.ssid));
+}
+
+String wifiReasonFor(int st) {
+  switch (st) {
+    case WL_WRONG_PASSWORD: return "wrong password";
+    case WL_NO_SSID_AVAIL:  return "network not found";
+    case WL_CONNECT_FAILED: return "connect failed";
+    default:                return "";
+  }
+}
+
+void wifiTick() {
+  unsigned long now = millis();
+  bool up = WiFi.status() == WL_CONNECTED;
+
+  if (pendingConnect && (long)(now - pendingConnectAt) >= 0) {   // new settings from the setup page
+    pendingConnect = false;
+    lastConnectedMs = now;
+    beginStation();
+  }
+
+  int st = WiFi.status();
+  if (st != lastWifiStatus) {
+    lastWifiStatus = st;
+    String why = wifiReasonFor(st);
+    if (why.length() && joinStartedMs) { wifiResult = why; joinStartedMs = 0; Serial.println("Wi-Fi: " + why); }
+  }
+  if (!up && joinStartedMs && now - joinStartedMs > JOIN_TIMEOUT_MS) { wifiResult = "no answer"; joinStartedMs = 0; }
+
+  if (up) {
+    if (!connectedSinceMs) {
+      connectedSinceMs = now;
+      joinStartedMs = 0;
+      wifiResult = "connected";
+      Serial.println("On " + String(cfg.ssid) + ": http://" + WiFi.localIP().toString());
+      WiFi.setAutoReconnect(true);
+      if (!mdnsStarted && MDNS.begin(HOST_NAME)) { MDNS.addService("http", "tcp", 80); mdnsStarted = true; }
+    }
+    lastConnectedMs = now;
+    bool held = apHoldStartMs && now - apHoldStartMs < AP_HOLD_MS;
+    if (apActive && !held && ((WiFi.softAPgetStationNum() == 0 && now - connectedSinceMs > 10000) ||
+                              now - connectedSinceMs > AP_FORCE_OFF_MS)) stopAP();
+  } else {
+    if (connectedSinceMs) { wifiDrops++; Serial.println("Wi-Fi lost"); }
+    connectedSinceMs = 0;
+    if (!apActive && (!strlen(cfg.ssid) || now - lastConnectedMs > AP_AFTER_MS)) startAP();
+    // Just after saving, retry every 10 s even with the phone on the hotspot; otherwise every
+    // minute and only when no phone is on it.
+    bool afterSave = savedAtMs && now - savedAtMs < SAVE_RETRY_FOR_MS;
+    bool retryDue = afterSave ? now - lastApRetryMs > SAVE_RETRY_MS
+                              : WiFi.softAPgetStationNum() == 0 && now - lastApRetryMs > AP_RETRY_MS;
+    if (apActive && strlen(cfg.ssid) && !joinStartedMs && !pendingConnect && retryDue) {
+      lastApRetryMs = now;
+      beginStation();
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Web: setup pages
+// ---------------------------------------------------------------------------------------------
+const char SETUP_HEAD[] PROGMEM = R"=====(<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card Battle setup</title><style>
+body{font-family:ui-monospace,Menlo,Consolas,monospace;background:#9bbc0f;color:#0f380f;padding:14px;max-width:440px;margin:auto;font-size:16px;line-height:1.4}
+h1{font-size:1.3em}label{display:block;margin-top:16px;font-weight:bold}
+input{width:100%;box-sizing:border-box;padding:12px;font:inherit;border:3px solid #0f380f;background:#e3eeb4;color:#0f380f;border-radius:0}
+.hint{font-size:.85em;margin-top:4px}button{margin-top:22px;width:100%;padding:14px;font:inherit;font-weight:bold;background:#0f380f;color:#e3eeb4;border:0}
+.nets button{width:auto;margin:6px 6px 0 0;padding:9px 11px;font-weight:normal;background:#e3eeb4;color:#0f380f;border:2px solid #0f380f}
+.bad{border:3px solid #0f380f;padding:8px}a{color:inherit}
+</style></head><body>)=====";
+
+bool onHotspot() { return apActive && server.client().localIP() == apIP; }
+
+void sendSetupPage() {
+  String h = FPSTR(SETUP_HEAD);
+  h.reserve(h.length() + 2600);
+  h += "<h1>Card Battle Wi-Fi setup</h1>";
+  if (WiFi.status() == WL_CONNECTED) h += "<p>On <b>" + htmlEsc(cfg.ssid) + "</b> as " + WiFi.localIP().toString() + "</p>";
+  else if (strlen(cfg.ssid) && wifiResult.length()) h += "<p class='bad'>Last try to join <b>" + htmlEsc(cfg.ssid) + "</b>: " + wifiResult + "</p>";
+  h += "<form method='POST' action='/setup'>";
+  h += "<label for='ssid'>Wi-Fi network</label><input id='ssid' name='ssid' required maxlength='32' value='" + htmlEsc(cfg.ssid) + "' autocomplete='off' autocapitalize='none' autocorrect='off' spellcheck='false'>";
+  h += networksFound.length() ? "<div class='hint'>Tap one, or type its name:</div><div class='nets'>" : "<div class='hint'>No networks found nearby. Type its name.</div><div class='nets'>";
+  for (int a = 0, b; (b = networksFound.indexOf('\n', a)) >= 0; a = b + 1)
+    h += "<button type='button' onclick=\"document.getElementById('ssid').value=this.textContent\">" + htmlEsc(networksFound.substring(a, b)) + "</button>";
+  h += "</div>";
+  h += "<label for='pass'>Password</label><input id='pass' name='pass' type='password' maxlength='64' autocapitalize='none' autocorrect='off'>";
+  if (strlen(cfg.pass)) h += "<div class='hint'>Leave blank to keep the saved password.</div>";
+  h += "<button type='submit'>Save and connect</button></form>";
+  h += "<p class='hint'>This board only sees 2.4 GHz Wi-Fi. Names and passwords are case-sensitive.</p>";
+  if (!onHotspot()) h += "<p><a href='/'>Back to the game</a></p>";
+  h += "</body></html>";
+  server.send(200, "text/html", h);
+}
+
+// Keep new Wi-Fi details and join in a moment. A blank password keeps the saved one for the same network.
+void saveWifi(const String& ssid, const String& pass) {
+  bool ssidChanged = ssid != String(cfg.ssid);
+  strlcpy(cfg.ssid, ssid.c_str(), sizeof(cfg.ssid));
+  if (pass.length() || ssidChanged) strlcpy(cfg.pass, pass.c_str(), sizeof(cfg.pass));
+  EEPROM.put(0, cfg);
+  Serial.println(EEPROM.commit() ? "Wi-Fi details saved" : "ERROR: couldn't save the Wi-Fi details");
+  connectedSinceMs = 0;
+  pendingConnect = true;
+  pendingConnectAt = millis() + 1500;   // let the reply reach the phone first
+  savedAtMs = millis();
+  lastApRetryMs = pendingConnectAt;
+}
+
+void handleSetupSave() {
+  String ssid = server.arg("ssid");
+  ssid.trim();
+  if (!ssid.length()) { server.send(400, "text/plain", "Enter a Wi-Fi network"); return; }
+  String h = FPSTR(SETUP_HEAD);
+  h += "<h1>Saved</h1><p>Joining <b>" + htmlEsc(ssid) + "</b>.</p><ol><li>Put your phone back on your home Wi-Fi.</li>"
+       "<li>Open the address on the little screen, or <b>http://" HOST_NAME ".local</b></li></ol>"
+       "<p class='hint'>If the screen still says to join " + apName + " after a minute, the network or password was wrong. Join it and try again.</p></body></html>";
+  server.send(200, "text/html", h);
+  WiFi.disconnect(false);
+  saveWifi(ssid, server.arg("pass"));
+}
+
+// Wi-Fi setup over USB: a line of  wifi<tab>network<tab>password   (tools/set-wifi.ps1 sends it)
+void serialTick() {
+  static String line;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c != '\n') { if (c != '\r' && line.length() < 120) line += c; continue; }
+    int a = line.indexOf('\t'), b = line.indexOf('\t', a + 1);
+    if (line.startsWith("wifi\t") && b > a + 1) saveWifi(line.substring(a + 1, b), line.substring(b + 1));
+    line = "";
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Web: game API
+// ---------------------------------------------------------------------------------------------
+void sendJson(int code, const String& j) {
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(code, "application/json", j);
+}
+
+void sendError(int code, const String& msg) { sendJson(code, "{\"error\":\"" + jsonEsc(msg.c_str()) + "\"}"); }
+
+bool readBody(JsonDocument& doc) {
+  if (!deserializeJson(doc, server.arg("plain"))) return true;
+  sendError(400, "The board couldn't read that request");
+  return false;
+}
+
+String fighterJson(const Fighter& f) {
+  if (!f.in) return "null";
+  return "{\"hp\":" + String(f.hp) + ",\"energy\":" + String(f.energy) + ",\"card\":" + cardJson(f.c, -1, true) + "}";
+}
+
+void handleState() {
+  const rst_info* start = ESP.getResetInfoPtr();
+  String j = "{\"phase\":\"";
+  j += phase == PH_READY ? "ready" : phase == PH_OVER ? "over" : "idle";
+  j += "\",\"won\":" + String(iWon ? "true" : "false");
+  j += ",\"count\":" + String(cardCount) + ",\"max\":" + String(MAX_CARDS) + ",\"totalPence\":" + String(totalPence);
+  j += ",\"fw\":\"" FW_VERSION "\",\"storage\":" + String(storageOk ? "true" : "false") + ",\"heap\":" + String(ESP.getFreeHeap());
+  j += ",\"uptime\":" + String(millis() / 1000) + ",\"started\":\"" + ESP.getResetReason() + "\",\"startCode\":" + String(start->reason);
+  j += ",\"signal\":" + String(WiFi.RSSI()) + ",\"wifiDrops\":" + String(wifiDrops) + ",\"mv\":" + String(ESP.getVcc());
+  j += ",\"mvMin\":" + String(vccMin) + ",\"slowest\":" + String(slowestLoop);
+  j += ",\"opp\":" + fighterJson(opp);
+  j += ",\"me\":" + fighterJson(me) + "}";
+  sendJson(200, j);
+}
+
+// Body: {"slot":12} for a saved card, or a whole card
+void setFighter(Fighter& f, bool isOpp) {
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  String err = "That card isn't in the collection";
+  bool ok = doc["slot"].is<int>() && doc["slot"].as<int>() >= 0 ? readSlot(doc["slot"], work)
+                                                               : cardFromJson(doc.as<JsonObjectConst>(), work, err);
+  if (!ok) { sendError(400, err); return; }
+  if (!canFight(work)) { sendError(400, "That card can't fight: it has no HP or no attacks"); return; }
+  f.c = work;
+  f.in = true;
+  startBattle();
+  clearScenes();
+  if (isOpp) addScene(SC_ENTER, MS_ENTER, 0, 0, "enters the battle!", oledText(opp.c.name));
+  else if (opp.in) addScene(SC_SAY, MS_SAY, 0, 0, "You sent out " + oledText(me.c.name));
+  handleState();
+}
+
+String blowText(const String& who, const Blow& b) {
+  return who + (b.charge ? " saves up energy" : b.selfOnly ? " heals" : " attacks!");
+}
+
+String blowTitle(const Blow& b) { return b.charge ? String("Charging") : oledText(b.name); }
+
+int fxOf(const Fighter& a, const Blow& b) {
+  return b.charge ? FX_CHARGE : b.selfOnly ? FX_HEAL : fxFor(a.c.type);
+}
+
+// One side's move: say it, play the effect, then show the result. Charging and healing land on the
+// one doing it, and their effect carries on while the result shows, so every move takes as long.
+void addBlow(const Fighter& a, const Blow& b, bool byMe, int hpFrom, int hpTo) {
+  bool self = b.charge || b.selfOnly, onMe = byMe == self;
+  int fx = fxOf(a, b), len = self ? MS_FX + MS_BLOW : MS_FX;
+  String text = blowText(oledText(a.c.name), b), title = blowTitle(b);
+  addScene(SC_SAY, MS_SAY, 0, 0, text, title);
+  addScene(SC_FX, MS_FX, 0, 0, text, title);
+  setSceneFx(fx, onMe, 0, len);
+  addScene(onMe ? SC_ME_HP : SC_OPP_HP, MS_BLOW, hpFrom, hpTo, resultText(b));
+  if (self) setSceneFx(fx, onMe, MS_FX, len);
+}
+
+String resultText(const Blow& b) {
+  if (b.charge) return "+1 energy";
+  if (b.heal) return "Healed " + String(b.heal);
+  if (!b.damage) return "No effect";
+  String s = "-" + String(b.damage) + " HP";
+  if (b.weak) s += " Super effective!";
+  else if (b.resist) s += " Resisted";
+  return s;
+}
+
+String blowJson(const Blow& b) {
+  return "{\"charge\":" + String(b.charge ? "true" : "false") + ",\"name\":\"" + jsonEsc(b.name) + "\",\"damage\":" + String(b.damage) +
+         ",\"heal\":" + String(b.heal) + ",\"roll\":" + String(b.roll) + ",\"weak\":" + String(b.weak ? "true" : "false") +
+         ",\"resist\":" + String(b.resist ? "true" : "false") + ",\"selfOnly\":" + String(b.selfOnly ? "true" : "false") + "}";
+}
+
+// Body: {"attack":0} or {"charge":true}. The whole turn is worked out and answered at once; the
+// OLED then plays it back, so the phone never waits for an animation.
+void handleAttack() {
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  if (phase != PH_READY) { sendError(409, phase == PH_OVER ? "The battle is over" : "Pick both cards first"); return; }
+  int i = doc["attack"] | -1;
+  bool wantCharge = doc["charge"] | false;
+  if (!wantCharge) {
+    if (i < 0 || i >= me.c.attackCount) { sendError(400, "No such attack"); return; }
+    if (me.c.attacks[i].cost > me.energy) { sendError(409, "Not enough energy for that attack"); return; }
+  }
+
+  clearScenes();
+  int oppWas = opp.hp, meWas = me.hp;
+  Blow mine = wantCharge ? charge(me) : strike(me, opp, i);
+  int meAfterMine = me.hp;
+  if (mine.charge || mine.selfOnly) addBlow(me, mine, true, meWas, me.hp);
+  else addBlow(me, mine, true, oppWas, opp.hp);
+
+  Blow theirs = {};
+  bool countered = opp.hp > 0;
+  if (countered) {
+    int oppBefore = opp.hp;
+    theirs = opponentTurn();
+    if (theirs.charge || theirs.selfOnly) addBlow(opp, theirs, false, oppBefore, opp.hp);
+    else addBlow(opp, theirs, false, meAfterMine, me.hp);
+    if (me.hp > 0) me.energy = min(me.energy + 1, MAX_ENERGY);
+  }
+
+  if (opp.hp <= 0 || me.hp <= 0) {
+    phase = PH_OVER;
+    iWon = opp.hp <= 0;
+    addScene(SC_KO, MS_KO, 0, 0, oledText(iWon ? opp.c.name : me.c.name) + " is out", "Knocked out!");
+  }
+
+  String j = "{\"opponentHp\":" + String(opp.hp) + ",\"playerHp\":" + String(me.hp);
+  j += ",\"playerHpAfterAttack\":" + String(meAfterMine);
+  j += ",\"playerEnergy\":" + String(me.energy) + ",\"opponentEnergy\":" + String(opp.energy);
+  j += ",\"defeated\":" + String(opp.hp <= 0 ? "true" : "false") + ",\"over\":" + String(phase == PH_OVER ? "true" : "false");
+  j += ",\"won\":" + String(phase == PH_OVER && iWon ? "true" : "false");
+  j += ",\"attack\":" + blowJson(mine) + ",\"counterAttack\":" + (countered ? blowJson(theirs) : String("null")) + "}";
+  sendJson(200, j);
+  if (phase == PH_OVER) recordResult();   // after replying: writing to flash takes a moment
+}
+
+void rematch() {
+  if (!me.in || !opp.in) return;
+  startBattle();
+  clearScenes();
+  addScene(SC_ENTER, MS_ENTER, 0, 0, "is back for more!", oledText(opp.c.name));
+}
+
+void handleRematch() { rematch(); handleState(); }
+
+void handleReset() {
+  me.in = opp.in = false;
+  me.hp = opp.hp = me.energy = opp.energy = 0;
+  phase = PH_IDLE;
+  clearScenes();
+  handleState();
+}
+
+// GET /api/cards?from=0&n=20&sprites=1  ->  {"cards":[...],"next":20}   next = -1 at the end
+void handleListCards() {
+  int from = max(0, (int)server.arg("from").toInt());
+  int n = constrain((int)server.arg("n").toInt(), 1, 50);
+  bool sprites = server.arg("sprites") == "1";
+  server.sendHeader("Cache-Control", "no-store");
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  server.sendContent("{\"cards\":[");
+  int sent = 0, s = from;
+  for (; s < MAX_CARDS && sent < n; s++) {
+    if (!slotKey[s] || !readSlot(s, work)) continue;
+    server.sendContent((sent ? "," : "") + cardJson(work, s, sprites));
+    sent++;
+    yield();
+  }
+  int next = -1;
+  for (; s < MAX_CARDS; s++) if (slotKey[s]) { next = s; break; }
+  server.sendContent("],\"next\":" + String(next) + "}");
+  server.sendContent("");
+}
+
+String savedJson(int slot) {
+  return "{\"slot\":" + String(slot) + ",\"count\":" + String(cardCount) + ",\"totalPence\":" + String(totalPence) + "}";
+}
+
+// Wins and losses are kept unless the request includes them (restoring a backup does)
+void handleSaveCard() {
+  if (!storageOk) { sendError(500, "No card storage. Set Flash Size to 4MB (FS:2MB) and upload again"); return; }
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  static Card fresh;
+  String err;
+  if (!cardFromJson(doc.as<JsonObjectConst>(), fresh, err)) { sendError(400, err); return; }
+  uint32_t oldPence = 0;
+  int slot = findCard(fresh.id, fresh.variant, work);
+  if (slot >= 0) {
+    oldPence = work.pence;
+    if (!doc["wins"].is<int>()) { fresh.wins = work.wins; fresh.losses = work.losses; }
+    if (!fresh.pence) { fresh.pence = work.pence; fresh.priceAt = work.priceAt; }
+  }
+  slot = saveCard(fresh, oldPence, slot);
+  if (slot < 0) { sendError(507, cardCount >= MAX_CARDS ? "The collection is full" : "The board couldn't write to its memory"); return; }
+  sendJson(200, savedJson(slot));
+}
+
+// Body: {"slot":12,"id":"base1-58"} - the id guards against deleting the wrong card
+void handleDeleteCard() {
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  int slot = doc["slot"] | -1;
+  if (!readSlot(slot, work) || strcmp(work.id, doc["id"] | "")) { sendError(404, "That card isn't in the collection"); return; }
+  uint32_t pence = work.pence;
+  memset(&work, 0, sizeof(work));
+  if (!writeSlot(slot, work)) { sendError(500, "The board couldn't write to its memory"); return; }
+  slotKey[slot] = 0;
+  cardCount--; totalPence -= pence;
+  sendJson(200, savedJson(slot));
+}
+
+void handleClearCards() {
+  JsonDocument doc;
+  if (!readBody(doc)) return;
+  if (strcmp(doc["confirm"] | "", "delete all cards")) { sendError(400, "Not confirmed"); return; }
+  clearCards();
+  sendJson(200, savedJson(-1));
+}
+
+void handleRoot() {
+  if (onHotspot()) { sendSetupPage(); return; }   // no internet on the hotspot, so no game there
+  server.sendHeader("Cache-Control", "no-cache");
+  server.send_P(200, "text/html", PAGE_HTML);
+}
+
+void handleNotFound() {
+  if (onHotspot()) {   // phones checking for internet get sent to the setup page
+    server.sendHeader("Location", "http://192.168.4.1/setup", true);
+    server.send(302, "text/plain", "");
+  } else {
+    sendError(404, "Not found");
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+void buttonTick() {
+  static unsigned long downAt = 0;
+  static bool longDone = false;
+  bool down = digitalRead(BUTTON_PIN) == LOW;
+  unsigned long now = millis();
+  if (down && !downAt) { downAt = now ? now : 1; longDone = false; }
+  if (down && !longDone && now - downAt > 4000) {
+    longDone = true;
+    apHoldStartMs = now;
+    if (!apActive) startAP();
+    me.in = opp.in = false; phase = PH_IDLE; clearScenes();
+  }
+  if (!down && downAt) {
+    if (!longDone && now - downAt > 40) rematch();
+    downAt = 0;
+  }
+}
+
+// Is there a screen on these pins? Sets oledAddr when one answers.
+bool screenOn(uint8_t sda, uint8_t scl) {
+  Wire.begin(sda, scl);
+  for (uint8_t addr : {0x3C, 0x3D}) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      oledAddr = addr;
+      Serial.printf("OLED found: SDA %d, SCL %d, address 0x%02X\n", sda, scl, addr);
+      return true;
+    }
+  }
+  return false;
+}
+
+// The known boards first, then every other pair of pins that is safe to try
+bool findScreen() {
+  delay(100);                                     // give the screen time to wake up
+  for (auto& p : OLED_PINS) if (screenOn(p[0], p[1])) return true;
+  static const uint8_t pins[] = {4, 5, 12, 13, 14, 2, 0};
+  for (uint8_t sda : pins) for (uint8_t scl : pins) {
+    if (sda != scl && screenOn(sda, scl)) return true;
+    yield();
+  }
+  Serial.println("OLED not found");
+  Wire.begin(OLED_PINS[0][0], OLED_PINS[0][1]);
+  return false;
+}
+
+void setup() {
+  Serial.begin(115200);
+  Serial.println("\nCard Battle " FW_VERSION);
+  Serial.println("Last restart: " + ESP.getResetInfo());
+  randomSeed(ESP.random());
+
+  char id[7];
+  snprintf(id, sizeof(id), "%06x", ESP.getChipId());
+  apName = "CardBattle-" + String(id + 2);
+
+  findScreen();
+  pinMode(BUTTON_PIN, INPUT_PULLUP);     // after the search, which may borrow this pin
+  if (!display.begin(SSD1306_SWITCHCAPVCC, oledAddr, true, false)) Serial.println("OLED: not enough memory");
+  display.setTextWrap(false);
+  display.clearDisplay();
+  display.setTextColor(WHITE);
+  display.setCursor(31, 0); display.print("CARD BATTLE");
+  display.setCursor(0, 28); display.print("Loading cards...");
+  display.display();
+
+  EEPROM.begin(256);
+  EEPROM.get(0, cfg);
+  if (cfg.magic != CFG_MAGIC) { memset(&cfg, 0, sizeof(cfg)); cfg.magic = CFG_MAGIC; }
+  cfg.ssid[32] = cfg.pass[64] = 0;
+
+  storageOk = LittleFS.begin();          // formats itself the first time
+  if (storageOk) loadIndex();
+  Serial.printf("%d cards, %u bytes free memory\n", cardCount, ESP.getFreeHeap());
+
+  WiFi.persistent(false);                // the Wi-Fi details are in our own settings
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect();                     // forget anything an earlier program left behind
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);    // answer the phone straight away
+  WiFi.setAutoReconnect(true);
+  onJoin = WiFi.onSoftAPModeStationConnected([](const WiFiEventSoftAPModeStationConnected& e) { Serial.printf("Phone joined the hotspot (%d on it)\n", WiFi.softAPgetStationNum()); });
+  onLeave = WiFi.onSoftAPModeStationDisconnected([](const WiFiEventSoftAPModeStationDisconnected& e) { Serial.println("Phone left the hotspot"); });
+  lastConnectedMs = millis();
+  if (strlen(cfg.ssid)) beginStation(); else startAP();
+
+  server.on("/", handleRoot);
+  server.on("/setup", HTTP_GET, sendSetupPage);
+  server.on("/setup", HTTP_POST, handleSetupSave);
+  server.on("/api/state", HTTP_GET, handleState);
+  server.on("/api/ping", HTTP_GET, []() { sendJson(200, "{}"); });   // the page is still open
+  server.on("/api/set-opponent", HTTP_POST, []() { setFighter(opp, true); });
+  server.on("/api/set-player", HTTP_POST, []() { setFighter(me, false); });
+  server.on("/api/player-attack", HTTP_POST, handleAttack);
+  server.on("/api/rematch", HTTP_POST, handleRematch);
+  server.on("/api/reset", HTTP_POST, handleReset);
+  server.on("/api/cards", HTTP_GET, handleListCards);
+  server.on("/api/cards", HTTP_POST, handleSaveCard);
+  server.on("/api/cards/delete", HTTP_POST, handleDeleteCard);
+  server.on("/api/cards/clear", HTTP_POST, handleClearCards);
+  server.onNotFound(handleNotFound);
+  server.addHook([](const String& method, const String& url, WiFiClient*, ESP8266WebServer::ContentTypeFunction) {
+    if (url.startsWith("/api/")) phoneCheckedIn();
+    if (url != "/api/ping") Serial.printf("%s %s (%u bytes free)\n", method.c_str(), url.c_str(), ESP.getFreeHeap());
+    return ESP8266WebServer::CLIENT_REQUEST_CAN_CONTINUE;
+  });
+  server.begin();
+}
+
+void loop() {
+  unsigned long loopStart = millis();
+  if (apActive) dnsServer.processNextRequest();
+  server.handleClient();
+  if (mdnsStarted) MDNS.update();
+  buttonTick();
+  serialTick();
+
+  unsigned long now = millis();
+  static unsigned long lastWifi = 0, lastDraw = 0, lastBeat = 0, loops = 0, worst = 0;
+  if (now - lastWifi >= 1000) { lastWifi = now; wifiTick(); }
+  bool lively = sceneCount || phase == PH_OVER || (!opp.in && phoneHere());
+  if (now - lastDraw >= (lively ? 33u : 200u)) { lastDraw = now; drawScreen(); }
+
+  // A line every 10 s while the hotspot is up, to show the board is keeping up
+  static unsigned long lastVcc = 0;
+  if (now - lastVcc >= 500) { lastVcc = now; vccMin = min(vccMin, ESP.getVcc()); }
+
+  loops++;
+  slowestLoop = max(slowestLoop, millis() - loopStart);
+  worst = max(worst, millis() - loopStart);
+  if (apActive && now - lastBeat >= 10000) {
+    Serial.printf("alive: %lu loops, slowest %lu ms, %d on the hotspot, %u bytes free, Wi-Fi: %s\n", loops, worst, WiFi.softAPgetStationNum(), ESP.getFreeHeap(), wifiResult.length() ? wifiResult.c_str() : "not set");
+    lastBeat = now; loops = worst = 0;
+  }
+}

@@ -1,0 +1,444 @@
+// The phone page. It is stored in the board's flash and runs in the phone's browser.
+// The browser (not the board) talks to the internet:
+//   api.tcgdex.net             card details, pictures and prices
+//   raw.githubusercontent.com  PokeAPI sprites
+//   api.frankfurter.dev        euro and dollar to pound rates
+#pragma once
+#include <pgmspace.h>
+
+const char PAGE_HTML[] PROGMEM = R"=====(<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c8c4bd"><title>Card Battle</title>
+<style>
+:root{--ink:#0f380f;--mid:#306230;--lcd:#9bbc0f;--pale:#dfeba0;--shell:#c8c4bd;--shade:#a5a098;--bezel:#53546a;--btn:#8f1f52;--navy:#23265e;
+--big:"Press Start 2P",ui-monospace,Menlo,Consolas,monospace;--txt:"VT323",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--shell);color:var(--ink);font:20px/1.25 var(--txt);-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
+.shell{max-width:480px;margin:auto;min-height:100dvh;display:flex;flex-direction:column;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:0 2px 10px;color:var(--navy)}
+h1{font:700 14px/1.4 var(--big);margin:0;letter-spacing:-.5px}
+#worth{background:var(--ink);color:var(--pale);padding:5px 9px 4px;text-align:right;min-width:104px;border-radius:3px}
+#worth small{display:block;font-size:15px;line-height:1;color:var(--lcd)}
+#worth b{font:15px/1.35 var(--big);letter-spacing:-1px}
+.bezel{background:var(--bezel);border-radius:10px 10px 34px 10px;padding:16px;flex:1;display:flex}
+main{background:var(--lcd);flex:1;min-width:0;padding:12px;box-shadow:inset 0 0 0 3px var(--ink);position:relative}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding-top:14px}
+nav button{background:var(--btn);color:#fff;border:0;border-radius:22px;min-height:46px;font:10px/1 var(--big);box-shadow:0 3px 0 #5b1033}
+nav button[aria-current=page]{background:var(--navy);box-shadow:0 3px 0 #0f1138}
+nav button:active{transform:translateY(2px);box-shadow:0 1px 0 #0f1138}
+h2{font:12px/1.5 var(--big);margin:0 0 10px}
+p{margin:0 0 10px}
+.btn{background:var(--ink);color:var(--pale);border:0;padding:10px 12px;min-height:46px;font-size:21px;width:100%}
+.btn.alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 3px var(--ink)}
+.btn:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.stack{display:grid;gap:8px}
+label{display:block;font-size:18px}
+input,select{width:100%;background:var(--pale);border:3px solid var(--ink);border-radius:0;padding:8px;font-size:22px;min-height:48px;-webkit-appearance:none;appearance:none}
+select{padding-right:34px;background:var(--pale) linear-gradient(var(--ink),var(--ink)) no-repeat right 12px center/14px 5px}
+input::placeholder{color:#5d7a3c;opacity:1}
+.slash{flex:0 0 auto;align-self:flex-end;font-size:34px;line-height:48px}
+.link{background:none;border:0;padding:8px 0;text-decoration:underline;font-size:18px}
+canvas{image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pixelated;display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin-top:12px}
+.tile{background:none;border:0;padding:0;text-align:left;font-size:18px;line-height:1.1;min-width:0}
+.pic{display:grid;place-items:center;aspect-ratio:63/88;background:var(--mid);color:var(--pale);border-radius:5px;overflow:hidden;text-align:center;font-size:17px;margin-bottom:4px}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.tile b,.tile span{display:block;overflow-wrap:anywhere}
+.tile b{font-weight:400;font-size:20px}
+.tile .val{background:var(--ink);color:var(--pale);width:max-content;padding:1px 6px;margin-top:3px}
+
+.scene{display:grid;gap:10px}
+.side{display:grid;grid-template-columns:1fr 112px;gap:10px;align-items:end}
+.side.me{grid-template-columns:112px 1fr}
+.side canvas{width:112px;height:112px}
+.pv{position:relative}.pv canvas+canvas{position:absolute;inset:0}
+#mPic{scale:-1 1}
+.pv canvas:first-child{transition:opacity .3s,translate .6s}
+.dim{opacity:.4}
+
+.box{border:3px solid var(--ink);border-left-width:8px;padding:7px 8px;min-width:0}
+.me .box{border-left-width:3px;border-right-width:8px}
+.box b{font:400 22px/1 var(--txt);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:12px;border:2px solid var(--ink);margin:6px 0 4px;background:var(--pale)}
+.bar i{display:block;height:100%;background:var(--ink);transition:width .7s steps(14)}
+.nums{display:flex;justify-content:space-between;gap:6px;font-size:18px;line-height:1}
+.pips{letter-spacing:1px}
+.gone{translate:0 40px;opacity:0}
+.say{border:4px double var(--ink);background:var(--pale);padding:9px 11px;min-height:66px;font-size:22px;line-height:1.15}
+.moves{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.move{background:var(--pale);border:3px solid var(--ink);padding:7px 9px;text-align:left;min-height:62px;line-height:1.05;min-width:0;overflow-wrap:anywhere}
+.move small{display:flex;justify-content:space-between;font-size:18px;margin-top:4px}
+.move:disabled{background:transparent;opacity:.5;cursor:default}
+details{margin-top:10px}summary{cursor:pointer;font-size:18px;padding:6px 0}
+.log{list-style:none;margin:0;padding:0;font-size:18px;max-height:180px;overflow:auto}
+
+dialog{border:0;padding:0;background:var(--lcd);color:var(--ink);width:min(456px,100vw - 16px);max-height:calc(100dvh - 16px);box-shadow:0 0 0 4px var(--ink)}
+dialog::backdrop{background:rgba(35,38,94,.75)}
+.sheet{padding:14px}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:10px}
+.top h2{margin:0;overflow-wrap:anywhere}
+.price{background:var(--ink);color:var(--pale);padding:6px 9px;text-align:right;flex:0 0 auto}
+.price b{font:14px/1.3 var(--big);letter-spacing:-1px;display:block}.price small{font-size:15px;color:var(--lcd);line-height:1;display:block}
+.look{display:grid;grid-template-columns:136px 1fr;gap:12px;align-items:start}
+.oled{background:#000;padding:6px;border-radius:4px;width:100%}
+.oled canvas{width:100%;height:auto}
+.cap{font-size:16px;margin:4px 0 0}
+.facts{margin:10px 0;padding:0;list-style:none;font-size:19px}
+.facts li{display:flex;justify-content:space-between;gap:10px;border-top:2px solid var(--mid);padding:4px 0}
+#toast{position:fixed;left:12px;right:12px;bottom:84px;margin:auto;max-width:440px;background:var(--ink);color:var(--pale);padding:12px 14px;z-index:9}
+progress{width:100%;height:18px;accent-color:var(--ink)}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.bar i,.pv canvas:first-child{transition:none}}
+</style></head><body>
+<div class="shell">
+<header><h1>CARD<br>BATTLE</h1><div id="worth" aria-live="polite"><small>&nbsp;</small><b>&nbsp;</b></div></header>
+<div class="bezel"><main>
+
+<section id="t-battle">
+ <div id="noBattle"><h2>Set up a battle</h2>
+  <p id="needs"></p>
+  <div class="stack"><button class="btn" data-go="add">Add a card</button>
+  <button class="btn alt" data-go="cards">Pick from my cards</button>
+  <button class="btn alt" id="randomOpp">Random opponent</button></div></div>
+ <div id="fight" class="scene" hidden>
+  <div class="side opp"><div class="box"><b id="oName"></b><div class="bar"><i id="oBar"></i></div><div class="nums"><span id="oHp"></span><span class="pips" id="oEn"></span></div></div><div class="pv"><canvas id="oPic" width="50" height="50"></canvas><canvas id="oFx" width="50" height="50"></canvas></div></div>
+  <div class="side me"><div class="pv"><canvas id="mPic" width="50" height="50"></canvas><canvas id="mFx" width="50" height="50"></canvas></div><div class="box"><b id="mName"></b><div class="bar"><i id="mBar"></i></div><div class="nums"><span id="mHp"></span><span class="pips" id="mEn"></span></div></div></div>
+  <div class="say" id="say" aria-live="polite"></div>
+  <div class="moves" id="moves"></div>
+  <div class="row" id="after" hidden><button class="btn" id="again">Rematch</button><button class="btn alt" id="newBattle">New battle</button></div>
+  <details><summary>Battle log and rules</summary>
+   <p>You both gain 1 energy (&#9679;) a turn, and attacks spend it. Charge skips an attack for 1 extra. A + attack flips a coin for a bonus. A &times; attack hits 1 to 3 times. Moves with no damage heal instead.</p>
+   <button class="link" id="quit">Leave this battle</button>
+   <ol class="log" id="log"></ol></details>
+ </div>
+</section>
+
+<section id="t-add" hidden>
+ <h2>Add a card</h2>
+ <p>Type the small number from the bottom corner of the card, then tap your card's picture.</p>
+ <form id="find"><div class="row"><div><label for="num">Number</label><input id="num" inputmode="numeric" autocomplete="off" autocapitalize="characters" placeholder="58"></div><span class="slash" aria-hidden="true">/</span><div><label for="tot">Out of</label><input id="tot" inputmode="numeric" autocomplete="off" autocapitalize="characters" placeholder="102"></div></div>
+ <button type="button" class="link" id="letters">Letters in the number, or no "out of"?</button>
+ <div id="nameBox" hidden><label for="nm">Name</label><input id="nm" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Pikachu"></div>
+ <button class="btn" id="go" style="margin-top:10px">Find my card</button></form>
+ <p id="found" style="margin-top:12px" aria-live="polite"></p><div class="grid" id="hits"></div>
+</section>
+
+<section id="t-cards" hidden>
+ <h2>My cards</h2>
+ <div class="row" id="cardTools"><input id="filter" aria-label="Filter by name" placeholder="Filter by name" autocomplete="off"><select id="sort" aria-label="Sort by"><option value="new">Newest</option><option value="val">Value</option><option value="name">Name</option><option value="win">Wins</option></select></div>
+ <p id="cardsMsg" style="margin-top:10px"></p><div class="grid" id="mine"></div>
+</section>
+
+<section id="t-more" hidden>
+ <h2>Backup</h2>
+ <p>The cards live on the board. Save a copy to your phone now and then.</p>
+ <div class="stack"><button class="btn" id="backup">Back up to a file</button><button class="btn alt" id="restore">Restore from a file</button>
+ <input type="file" id="file" accept=".json,application/json" hidden></div>
+ <h2 style="margin-top:20px">Prices</h2><p>Prices are Cardmarket's typical selling price, turned into pounds. Condition and grading can change the value a lot.</p>
+ <button class="btn alt" id="reprice">Update all prices</button>
+ <h2 style="margin-top:20px">Board</h2><p id="info"></p><a href="/setup" style="color:inherit">Change Wi-Fi</a>
+</section>
+</main></div>
+<nav aria-label="Main"><button data-go="battle">Battle</button><button data-go="add">Add</button><button data-go="cards">Cards</button><button data-go="more">More</button></nav>
+</div>
+<dialog id="sheet"></dialog><dialog id="ask"></dialog><div id="toast" role="alert" hidden></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props))k in e?e[k]=v:e.setAttribute(k,v);e.append(...kids.filter(k=>k!=null));return e};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const SIZE=48,ROW=SIZE/8,ART='https://assets.tcgdex.net/en/';
+const STEP={say:500,fx:2000,fade:300,blow:1300,shake:1100};   // same as the board (MS_SAY, MS_FX, MS_FADE, MS_BLOW, MS_SHAKE)
+const money=p=>p?'\u00a3'+(p/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}):'\u00a3 ?';
+let state=null,mine=[],tab='battle',busy=false;
+
+// ---- small helpers ----
+let toastT;function toast(m){$('toast').textContent=m;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,4500)}
+const guard=f=>async(...a)=>{try{return await f(...a)}catch(e){console.error(e);toast(e.message||String(e))}};
+async function pool(list,n,f){const out=[];let i=0;await Promise.all(Array.from({length:Math.min(n,list.length)},async()=>{while(i<list.length){const k=i++;out[k]=await f(list[k],k)}}));return out}
+async function api(path,body){
+  // Try again if a reply goes missing. Never for an attack: it may have landed.
+  let r;for(let go=path==='/api/player-attack'?1:3;go--;){try{r=await fetch(path,{signal:AbortSignal.timeout(7000),cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});break}
+    catch{if(!go)throw new Error("Lost touch with the board. Check it has power and this phone is on the same Wi-Fi, then try again.");toast('Looking for the board...');await sleep(1500)}}
+  let j;try{j=await r.json()}catch{throw new Error("The board's reply didn't make sense. Try again.")}
+  if(!r.ok||j.error)throw new Error(j.error||'The board said '+r.status);return j}
+function ask(title,text,...buttons){return new Promise(done=>{const d=$('ask');d.replaceChildren(el('div',{className:'sheet'},el('h2',{},title),el('p',{},text),el('div',{className:'stack'},...buttons.map(([label,value],i)=>el('button',{className:'btn'+(i?' alt':''),onclick:()=>{d.close(value)}},label)))));d.returnValue='';d.onclose=()=>done(d.returnValue);d.showModal()})}
+
+// ---- card database ----
+async function tcg(path){let r;try{r=await fetch('https://api.tcgdex.net/v2/en/'+path)}catch{throw new Error("Can't reach the card database. Does this phone have internet?")}
+  if(r.status===404)return null;if(!r.ok)throw new Error('The card database is having trouble ('+r.status+')');return r.json()}
+let setsP=null;
+function sets(){return setsP||(setsP=(async()=>{const[all,pocket]=await Promise.all([tcg('sets'),tcg('series/tcgp').catch(()=>null)]);
+  const digital=new Set((pocket?.sets||[]).map(s=>s.id));return new Map(all.filter(s=>!digital.has(s.id)).map(s=>[s.id,s]))})().catch(e=>{setsP=null;throw e}))}
+const tidy=s=>s.trim().toUpperCase().replace(/^0+(?=\d)/,'');
+const setId=id=>id.slice(0,id.lastIndexOf('-'));
+async function find(num,tot,name){
+  const all=await sets();num=tidy(num);tot=tidy(tot);name=name.trim();let hits;
+  if(/^\d+$/.test(num)&&/^\d+$/.test(tot)){
+    const cand=[...all.values()].filter(s=>s.cardCount.official===+tot).slice(0,30);
+    hits=(await pool(cand,6,async s=>await tcg(`sets/${s.id}/${num}`)||(num.length<3?await tcg(`sets/${s.id}/${num.padStart(3,'0')}`):null))).filter(Boolean);
+    if(name)hits=hits.filter(c=>c.name.toLowerCase().includes(name.toLowerCase()))
+  }else{
+    const q=new URLSearchParams();if(name)q.set('name',name);if(num)q.set('localId',num);
+    hits=(await tcg('cards?'+q)||[]).filter(c=>all.has(setId(c.id))&&(!num||tidy(String(c.localId))===num));
+    const size=tot.match(/\d+/);if(size&&hits.length>1){const m=hits.filter(c=>all.get(setId(c.id)).cardCount.official===+size[0]);if(m.length)hits=m}
+  }
+  return hits.map(c=>({...c,setName:all.get(setId(c.id))?.name||c.set?.name||''}))}
+
+// ---- prices ----
+let ratesP=null;
+function rates(){return ratesP||(ratesP=(async()=>{const day=new Date().toISOString().slice(0,10);let old=null;try{old=JSON.parse(localStorage.rates)}catch{}
+  if(old?.day===day)return old;
+  try{const get=async b=>(await(await fetch('https://api.frankfurter.dev/v1/latest?symbols=GBP&base='+b)).json()).rates.GBP;const[EUR,USD]=await Promise.all([get('EUR'),get('USD')]);
+    const r={day,EUR,USD};try{localStorage.rates=JSON.stringify(r)}catch{}return r}
+  catch{ratesP=null;return old||{EUR:0,USD:0}}})())}
+function variants(c){
+  let v=(c.variants_detailed||[]).map(v=>({type:v.type,label:[...(v.stamp||[]),v.subtype,v.foil&&v.foil+' foil',v.type==='reverse'?'reverse holo':v.type].filter(Boolean).join(', ').replace(/-/g,' '),pricing:v.pricing||null,first:(v.stamp||[]).some(s=>/1st/.test(s))}));
+  if(!v.length)v=[['normal','normal'],['holo','holo'],['reverse','reverse holo'],['firstEdition','1st edition']].filter(([k])=>c.variants?.[k]).map(([type,label])=>({type,label,pricing:c.pricing,first:type==='firstEdition'}));
+  if(!v.length)v=[{type:'normal',label:'normal',pricing:c.pricing}];
+  if(v.length===1&&!v[0].pricing)v[0].pricing=c.pricing;
+  const seen=new Set();return v.filter(x=>!seen.has(x.label)&&seen.add(x.label))}
+async function pence(v){const p=v.pricing;if(!p)return 0;const r=await rates(),cm=p.cardmarket||{},tp=p.tcgplayer||{};
+  const eur=v.type==='reverse'?cm['trend-holo']||cm['avg30-holo']||cm.trend:cm.trend||cm.avg30||cm.avg;
+  if(eur&&r.EUR)return Math.round(eur*r.EUR*100);
+  const keys=v.type==='reverse'?['reverse-holofoil']:v.first?['1st-edition-holofoil','1st-edition']:['normal','holofoil','unlimited-holofoil','unlimited'];
+  for(const k of keys){const usd=tp[k]?.marketPrice;if(usd&&r.USD)return Math.round(usd*r.USD*100)}return 0}
+
+// ---- turning a database card into a battle card ----
+function toBattle(c){
+  let attacks=(c.attacks||[]).map(a=>{const s=String(a.damage??''),n=parseInt(s)||0;return{name:a.name||'Attack',cost:(a.cost||[]).length,kind:!n?3:/[x\u00d7]/i.test(s)?2:s.includes('+')?1:0,damage:n}}).slice(0,4);
+  const hp=+c.hp||0;
+  if(hp&&!attacks.some(a=>a.damage))attacks=[...attacks.slice(0,3),{name:'Tackle',cost:1,kind:0,damage:10}];
+  const w=c.weaknesses?.[0],r=c.resistances?.[0],num=s=>parseInt(String(s||'').replace(/\D/g,''))||0;
+  const off=c.set?.cardCount?.official;
+  return{id:c.id,name:c.name,set:c.set?.name||c.setName||'',number:/^\d+$/.test(c.localId)&&off?+c.localId+'/'+off:String(c.localId),img:(c.image||'').replace(ART,''),type:c.types?.[0]||'',hp,dex:c.dexId?.[0]||0,
+    weakType:w?.type||'',weakVal:num(w?.value)||(w?2:0),weakMul:/^\+/.test(w?.value||'')?0:1,resType:r?.type||'',resVal:num(r?.value),attacks}}
+const fights=c=>c.hp>0&&c.attacks.some(a=>a.damage);
+
+// ---- sprites: 48x48, 1 bit, rows of 6 bytes, left pixel = high bit (drawBitmap format) ----
+const loadImg=u=>new Promise((ok,no)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>ok(i);i.onerror=()=>no(new Error('No picture'));i.src=u});
+function pixels(img,sx,sy,sw,sh){const c=el('canvas',{width:sw,height:sh}),g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,sx,sy,sw,sh,0,0,sw,sh);return g.getImageData(0,0,sw,sh).data}
+// Average the source pixels under each output pixel. Gives brightness and cover (alpha), 0-1.
+function shrink(d,sw,sh,w,h){const L=new Float32Array(w*h),A=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const x0=Math.floor(x*sw/w),x1=Math.max(x0+1,Math.floor((x+1)*sw/w)),y0=Math.floor(y*sh/h),y1=Math.max(y0+1,Math.floor((y+1)*sh/h));let l=0,a=0,n=0;
+    for(let v=y0;v<y1;v++)for(let u=x0;u<x1;u++){const i=(v*sw+u)*4,al=d[i+3]/255;l+=al*(d[i]*.299+d[i+1]*.587+d[i+2]*.114);a+=al;n++}
+    L[y*w+x]=a?l/a:0;A[y*w+x]=a/n}return{L,A}}
+function pack(w,h,lit){const out=new Uint8Array(ROW*SIZE),ox=(SIZE-w)>>1,oy=SIZE-h;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(lit(x,y)){const X=x+ox,Y=y+oy;out[Y*ROW+(X>>3)]|=128>>(X&7)}return out}
+function range(vals,lo,hi){vals=Float32Array.from(vals).sort();return[vals[Math.floor(vals.length*lo)],vals[Math.min(vals.length-1,Math.floor(vals.length*hi))]]}
+function fromSprite(img){
+  const W=img.width,H=img.height,d=pixels(img,0,0,W,H);let l=W,t=H,r=0,b=0;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(d[(y*W+x)*4+3]>127){l=Math.min(l,x);r=Math.max(r,x+1);t=Math.min(t,y);b=Math.max(b,y+1)}
+  if(r<=l)throw new Error('Empty sprite');
+  const sw=r-l,sh=b-t,k=Math.min(1,SIZE/Math.max(sw,sh)),w=Math.round(sw*k)||1,h=Math.round(sh*k)||1;
+  const{L,A}=shrink(pixels(img,l,t,sw,sh),sw,sh,w,h),[lo,hi]=range(L.filter((_,i)=>A[i]>.5),.12,.8);
+  return pack(w,h,(x,y)=>{const i=y*w+x;if(A[i]<=.5)return false;const v=(L[i]-lo)/Math.max(1,hi-lo);return v>=.6||(v>=.22&&(x+y)%2===0)})}
+function fromArt(img){   // no sprite: use the picture on the card itself, dithered
+  const B=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5],W=img.width,H=img.height,s=Math.round(H*.36),d=pixels(img,Math.round((W-s)/2),Math.round(H*.13),s,s);
+  const{L}=shrink(d,s,s,SIZE,SIZE),[lo,hi]=range(L,.05,.95);
+  return pack(SIZE,SIZE,(x,y)=>(L[y*SIZE+x]-lo)/Math.max(1,hi-lo)>(B[(y&3)*4+(x&3)]+.5)/16)}
+async function makeSprite(c){
+  if(c.dex)try{return fromSprite(await loadImg(`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${c.dex}.png`))}catch(e){console.warn('No sprite',e)}
+  if(c.img)try{return fromArt(await loadImg(ART+c.img+'/high.webp'))}catch(e){console.warn('No art',e)}
+  return new Uint8Array(ROW*SIZE)}
+const toHex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
+const fromHex=h=>Uint8Array.from((h||'').match(/../g)||[],x=>parseInt(x,16));
+const lit=(b,x,y)=>x>=0&&y>=0&&x<SIZE&&y<SIZE&&!!(b[y*ROW+(x>>3)]&(128>>(x&7)));
+function drawScene(cv,b){   // battle view: pale body with a dark outline
+  const g=cv.getContext('2d');g.clearRect(0,0,50,50);
+  for(const[pad,col]of[[1,'#0f380f'],[0,'#dfeba0']]){g.fillStyle=col;for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)if(lit(b,x,y))g.fillRect(x+1-pad,y+1-pad,1+2*pad,1+2*pad)}}
+function drawOled(cv,c,b){   // what the little screen will show
+  const g=cv.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,128,64);g.textBaseline='top';g.font='9px monospace';
+  g.fillStyle='#ffd83a';g.fillText(c.name.slice(0,14),0,0);const h=c.hp+'/'+c.hp;if(c.hp){g.fillText(h,128-g.measureText(h).width,0);g.fillRect(0,9,128,6)}
+  g.fillStyle='#5ac3ff';for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)if(lit(b,x,y))g.fillRect(x,16+y,1,1);
+  g.fillText('ready?',58,34)}
+
+// ---- navigation and the value box ----
+function worth(label,p){const[s,b]=$('worth').children;s.textContent=label;b.textContent=p==null?'\u2013':p?money(p):'\u00a30.00'}
+function showWorth(){
+  if(tab==='battle'&&(state?.me||state?.opp))worth('On the table',(state.me?.card.pence||0)+(state.opp?.card.pence||0));
+  else worth('Collection',state?state.totalPence:null)}
+function go(t){tab=t;for(const s of['battle','add','cards','more'])$('t-'+s).hidden=s!==t;
+  document.querySelectorAll('nav button').forEach(b=>b.dataset.go===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  showWorth();if(t==='cards')guard(loadCards)();if(t==='battle'&&!busy)guard(refresh)();if(t==='more')guard(async()=>{await refresh();
+    $('info').textContent=state.storage?`${state.count} of ${state.max} cards stored. Version ${state.fw}. On for ${Math.floor(state.uptime/60)} min, Wi-Fi signal ${state.signal>-60?'good':state.signal>-72?'fair':'weak'} (${state.signal}), ${state.wifiDrops} drop-outs, lowest power ${(state.mvMin/1000).toFixed(2)} V. Last start: ${state.started}.`:'The board has nowhere to store cards. Set Flash Size to 4MB (FS:2MB) and upload again.'})()}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+
+// ---- attack effects: the same shapes as fxShape in card-battle.ino, so change both together ----
+const FX=['Colorless','Grass','Fire','Water','Lightning','Psychic','Fighting','Darkness','Metal','Fairy','Dragon'],HEAL=11,CHARGE=12;
+const fxRnd=(i,n)=>{let v=Math.imul(i,2654435761);v^=v>>>15;v=Math.imul(v,2246822519);v^=v>>>13;return(v>>>0)%n};
+function fxShape(fx,t,ms,box,cut){
+  const{cos,sin,min,max,abs}=Math,clamp=(v,a,b)=>max(a,min(b,v)),p=t*100/ms|0;
+  const dot=(x,y,r)=>{if(r<2)return box(x-r,y-r,x+r,y+r);box(x-r,y-r+1,x+r,y+r-1);box(x-r+1,y-r,x+r-1,y+r)};
+  const line=(x0,y0,x1,y1,r)=>{const n=max(1,abs(x1-x0),abs(y1-y0));for(let i=0;i<=n;i++)dot(x0+((x1-x0)*i/n|0),y0+((y1-y0)*i/n|0),r)};
+  const ray=(cx,cy,a,r0,r1,w)=>{const c=cos(a),s=sin(a);r0|=0;r1|=0;line(cx+(c*r0|0),cy+(s*r0|0),cx+(c*r1|0),cy+(s*r1|0),w)};
+  switch(fx){
+    case 1:for(let i=0;i<10;i++){const a=i*.628+t/160,r=22-((t/25|0)+i*7)%16,x=24+(cos(a)*r|0),y=24+(sin(a)*r|0);i&1?line(x-2,y+1,x+1,y-2,1):line(x-2,y-2,x+1,y+1,1)}break;
+    case 2:for(let k=0;k<6;k++){const h=(16+(abs(sin(t/110+k*1.9))*18|0))*min(t+60,220)/220|0;for(let d=0;d<h;d++){const x=4+k*8+(sin(t/70+k+d/5)*3*d/h|0),w=4*(h-d)/h|0;box(x-w,47-d,x+w,47-d)}}
+      for(let i=0;i<8;i++)dot(3+fxRnd(i,42),30-((t/9|0)+fxRnd(i+9,30))%30,i&1);break;
+    case 3:{const level=46-(sin(p*.0314)*26|0);for(let x=0;x<48;x++){const y=level+(sin(x/6-t/70)*3|0);box(x,y,x,47);for(let d=6;y+d<47;d+=7)if((x+d+(t/40|0))%12<7)cut(x,y+d)}
+      for(let i=0;i<7;i++){const y=((t/7|0)+fxRnd(i,60))%60-6,x=3+i*7;if(y<level-4){line(x,y-3,x,y,0);dot(x,y,1)}}break}
+    case 4:{const at=[15,33,22,36],n=min(3,t/175|0),len=14+(t%175/2|0),b=[[8,0],[-5,21],[6,19],[-7,47]];let x=at[n];for(let i=0;i<3;i++)if(b[i][1]<len)line(x+b[i][0],b[i][1],x+b[i+1][0],b[i+1][1],1);
+      x=at[(n+1)%4];line(x+4,4,x-1,14,0);line(x-1,14,x+4,13,0);line(x+4,13,x-2,26,0);if(len>47)for(let i=0;i<4;i++)ray(at[n]-7,45,3.5+i*.75,5,9,0);break}
+    case 5:for(let k=0;k<3;k++){const r=((t/14|0)+k*12)%36;let u=24+r,v=24;if(r>2)for(let i=1;i<=16;i++){const x=24+(cos(i*.3927)*r|0),y=24+(sin(i*.3927)*r|0);line(u,v,x,y,k?0:1);u=x;v=y}}break;
+    case 6:{const n=min(2,t*3/ms|0),u=t-(n*ms/3|0),x=[14,34,24][n],y=[16,30,22][n];for(let i=0;i<8;i++)ray(x,y,i*.785,u/25,5+u/14,i&1?0:1);break}
+    case 7:for(let k=0;k<3;k++){const q=clamp((t-k*120)*100/220|0,0,100),x=24+k*10;if(q)line(x,2,x-(20*q/100|0),2+(42*q/100|0),1)}break;
+    case 8:{const a=min(100,t/2|0),b=clamp((t-220)/2|0,0,100);line(4,6,4+(40*a/100|0),6+(36*a/100|0),1);if(b)line(44,6,44-(40*b/100|0),6+(36*b/100|0),1);
+      if(t>420)for(let i=0;i<8;i++)ray(24,24,i*.785+.39,(t-420)/11,(t-420)/9,0);break}
+    case 9:for(let i=0;i<7;i++){const c=(t/5|0)+i*37,q=c%100,s=(q<50?q:100-q)/8|0,k=i*3+(c/100|0)*31,x=6+fxRnd(k,36),y=6+fxRnd(k+7,36);line(x-s,y,x+s,y,0);line(x,y-s,x,y+s,0);if(s>2)dot(x,y,1)}break;
+    case 10:for(let i=0;i<5;i++){const e=[10,30,18,38,24][i],q=(t-i*85)*100/300|0;if(t>=i*85&&q<=100){const x=e+14-(14*q/100|0),y=42*q/100|0;line(x,y,x+3,y-9,1);line(x+3,y-9,x+6,y-18,0);dot(x,y,3)}
+      else if(q>100&&q<170)for(let k=0;k<5;k++)ray(e,43,3.14+k*.785,(q-100)/6,(q-100)/5+3,0)}break;
+    case HEAL:for(let i=0;i<7;i++){const l=((t/8|0)+i*43)%100,x=5+i*6,y=46-(l*44/100|0),w=i&1;line(x-2-w,y,x+2+w,y,w);line(x,y-2-w,x,y+2+w,w)}break;
+    case CHARGE:for(let i=0;i<12;i++){const d=4+((100-((t/5|0)+i*37)%100)*24/100|0);ray(24,24,i*.5236,d,d+5,0)}dot(24,24,1+(p/20|0));break;
+    default:{const u=t%(ms/2|0);for(let i=0;i<8;i++)ray(24,24,i*.785,u/18,3+u/14,i&1?0:1)}}}
+function fxFrame(g,fx,t,ms,ox,oy,ink,edge){if(fx===7)[ink,edge]=[edge,ink];   // darkness: black marks with a lit edge
+  for(const[grow,col]of[[1,edge],[0,ink]]){g.fillStyle=col;fxShape(fx,t,ms,(x0,y0,x1,y1)=>{x0=Math.max(0,x0-grow);y0=Math.max(0,y0-grow);x1=Math.min(47,x1+grow);y1=Math.min(47,y1+grow);if(x0<=x1&&y0<=y1)g.fillRect(ox+x0,oy+y0,x1-x0+1,y1-y0+1)},
+    (x,y)=>{if(!grow){g.fillStyle=edge;g.fillRect(ox+x,oy+y,1,1);g.fillStyle=ink}})}}
+async function playFx(cv,fx,ms){   // the target fades down, the effect fades in and plays at half speed, then both fade back
+  if(still())return sleep(ms);
+  const g=cv.getContext('2d'),from=performance.now(),pic=cv.previousElementSibling;pic.classList.add('dim');
+  await new Promise(done=>{const end=setTimeout(done,ms+100),step=now=>{const t=Math.max(0,now-from|0);if(t>=ms){clearTimeout(end);return done()}
+    if(t>=ms-STEP.fade)pic.classList.remove('dim');cv.style.opacity=Math.max(0,Math.min(1,Math.min(t-150,ms-150-t)/250));
+    g.clearRect(0,0,50,50);if(t>150)fxFrame(g,fx,(t-150)>>1,(ms-300)>>1,1,1,'#f6fbd8','#0f380f');requestAnimationFrame(step)};requestAnimationFrame(step)});
+  g.clearRect(0,0,50,50);pic.classList.remove('dim')}
+const fxOf=(f,b)=>b.charge?CHARGE:b.selfOnly?HEAL:Math.max(0,FX.indexOf(f.card.type));
+
+// ---- battle ----
+async function refresh(){state=await api('/api/state');drawBattle();showWorth()}
+const pips=n=>n?'\u25cf'.repeat(n):'no energy';
+function setHp(w,hp){const full=state[w==='o'?'opp':'me'].card.hp;$(w+'Bar').style.width=100*hp/full+'%';$(w+'Hp').textContent=`${hp}/${full}`}
+function drawBattle(){
+  const{me,opp,phase}=state,on=!!(me&&opp);$('noBattle').hidden=on;$('fight').hidden=!on;
+  if(!on){$('needs').textContent=opp?`${opp.card.name} is waiting. Now pick your own card.`:me?`${me.card.name} is ready. Now pick an opponent for the board.`:'Pick one card for the board to play and one for you.';$('randomOpp').hidden=!!opp;return}
+  for(const[w,f]of[['o',opp],['m',me]]){$(w+'Name').textContent=f.card.name;setHp(w,f.hp);$(w+'En').textContent=pips(f.energy);$(w+'Pic').classList.toggle('gone',f.hp<=0);drawScene($(w+'Pic'),fromHex(f.card.sprite))}
+  if(phase==='over')$('say').textContent=state.won?`${opp.card.name} is out. You win!`:`${me.card.name} is out. ${opp.card.name} wins!`;
+  else if(!busy)$('say').textContent=`What will ${me.card.name} do?`;
+  drawMoves()}
+function drawMoves(){const{me,phase}=state;$('after').hidden=phase!=='over'||busy;$('moves').hidden=phase==='over'&&!busy;
+  $('moves').replaceChildren(...me.card.attacks.map((a,i)=>el('button',{className:'move',disabled:busy||a.cost>me.energy,onclick:()=>act({attack:i})},a.name,
+    el('small',{},el('span',{},a.cost?'\u25cf'.repeat(a.cost):'free'),el('span',{},a.damage?a.damage+['','+','\u00d7'][a.kind]:'heals')))),
+    el('button',{className:'move',disabled:busy,onclick:()=>act({charge:true})},'Charge',el('small',{},el('span',{},'free'),el('span',{},'+1 \u25cf'))))}
+function log(t){$('log').prepend(el('li',{},t))}
+function say(t){$('say').textContent=t;log(t)}
+function outcome(b,who){
+  if(b.charge)return who+' stores 1 extra energy.';if(b.heal)return`${who} heals ${b.heal} HP.`;if(!b.damage)return'No effect.';
+  return(b.roll<0?'':b.coin?(b.roll?'Heads! ':'Tails. '):`Hits ${b.roll} time${b.roll>1?'s':''}. `)+`${b.damage} damage.`+(b.weak?' Super effective!':b.resist?' It resists some of it.':'')}
+const still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+// Same damped wobble as the board: every swing is smaller and slower than the last. side: -1 = pushed left first.
+const wobble=t=>{const s=t/1000;return 10*Math.exp(-s/.42)*Math.sin(6.2832*4.73*(1-Math.exp(-s/.9)))};
+function glide(c,ms,at){if(!still())c.animate({translate:Array.from({length:56},(_,i)=>i===55?'0px':at(i*ms/55).toFixed(2)+'px')},ms)}
+const shake=(c,side)=>glide(c,STEP.shake,t=>wobble(t)*2.2*side);
+const lunge=(c,side)=>glide(c,500,t=>Math.sin(Math.PI*t/500)*15*side);
+const act=guard(async body=>{
+  if(busy)return;busy=true;drawMoves();
+  try{
+    const r=await api('/api/player-attack',body),{me,opp}=state,A=r.attack,B=r.counterAttack;
+    A.coin=me.card.attacks[body.attack]?.kind===1;if(B)B.coin=opp.card.attacks.find(a=>a.name===B.name)?.kind===1;
+    // One side's move. Charging and healing play on the one doing it and carry on while the result shows.
+    const blow=async(w,f,b,energy,land)=>{const foe=w==='m'?'o':'m',self=b.charge||b.selfOnly,push=w==='m'?1:-1;
+      if(!b.charge)$(w+'En').textContent=pips(energy);
+      say(b.charge?`${f.card.name} is charging.`:`${f.card.name} used ${b.name}!`);await sleep(STEP.say);
+      if(!self)lunge($(w+'Pic'),push);
+      const fx=playFx($((self?w:foe)+'Fx'),fxOf(f,b),self?STEP.fx+STEP.blow:STEP.fx);await(self?sleep(STEP.fx):fx);
+      if(b.charge)$(w+'En').textContent=pips(energy);
+      if(b.damage)shake($(foe+'Pic'),push);
+      land();say(outcome(b,f.card.name));await sleep(STEP.blow);await fx};
+    await blow('m',me,A,Math.max(0,me.energy+(A.charge?1:-me.card.attacks[body.attack].cost)),()=>A.heal?setHp('m',r.playerHpAfterAttack):setHp('o',Math.max(0,opp.hp-A.damage)));
+    if(B)await blow('o',opp,B,r.opponentEnergy,()=>B.damage?setHp('m',r.playerHp):setHp('o',r.opponentHp));
+    if(r.over){$(r.won?'oPic':'mPic').classList.add('gone');say(r.won?`${opp.card.name} is out. You win!`:`${me.card.name} is out. ${opp.card.name} wins!`);await sleep(900);mine=[]}
+  }finally{busy=false;await refresh()}});
+$('again').onclick=guard(async()=>{$('log').replaceChildren();state=await api('/api/rematch',{});drawBattle()});
+$('newBattle').onclick=$('quit').onclick=guard(async()=>{if(busy)return;$('log').replaceChildren();state=await api('/api/reset',{});drawBattle();showWorth()});
+$('randomOpp').onclick=guard(async()=>{await loadCards();const can=mine.filter(fights);if(!can.length)return toast('Add some cards first, then I can pick one.');
+  await enter('/api/set-opponent',can[Math.floor(Math.random()*can.length)].slot)});
+async function enter(path,slot){$('log').replaceChildren();state=await api(path,{slot});$('sheet').open&&$('sheet').close();go('battle')}
+
+// ---- finding a card ----
+let lettersOn=false;
+$('letters').onclick=()=>{lettersOn=!lettersOn;for(const i of['num','tot'])$(i).inputMode=lettersOn?'text':'numeric';$('nameBox').hidden=!lettersOn;$('letters').textContent=lettersOn?'Just numbers':'Letters in the number, or no "out of"?';$(lettersOn?'nm':'num').focus()};
+function tile(c,img,lines,value,onclick){const pic=el('div',{className:'pic'});
+  if(img)pic.append(el('img',{alt:'',loading:'lazy',onerror:()=>pic.replaceChildren(c.name),src:ART+img+'/low.webp'}));else pic.append(c.name);
+  const v=el('span',{className:'val'},value);const t=el('button',{className:'tile',onclick},pic,el('b',{},c.name),...lines.map(l=>el('span',{},l)),v);t.val=v;return t}
+$('find').onsubmit=e=>{e.preventDefault();guard(async()=>{
+  const num=$('num').value,tot=$('tot').value,name=$('nameBox').hidden?'':$('nm').value;
+  if(!num.trim()&&!name.trim()){$('found').textContent='Type the number from the card first.';return}
+  document.activeElement.blur();$('hits').replaceChildren();$('found').textContent='Looking...';$('go').disabled=true;
+  try{const hits=await find(num,tot,name),show=hits.slice(0,60);
+    $('found').textContent=!hits.length?`No card found for ${[name,num&&(tot?num+'/'+tot:num)].filter(Boolean).join(' ')}. Check the number, or tap the link above to add the name.`:
+      hits.length===1?'Is this it? Tap the picture.':hits.length>60?`${hits.length} matches, showing 60. Fill in more to narrow it down.`:`${hits.length} matches. Tap yours.`;
+    const tiles=show.map(c=>{const t=tile(c,(c.image||'').replace(ART,''),[c.setName],'...',guard(()=>openFound(c,t)));return t});$('hits').append(...tiles);
+    pool(show.slice(0,24),4,async(c,i)=>{try{if(!c.category)Object.assign(c,await tcg('cards/'+c.id));tiles[i].val.textContent=money(await pence(variants(c)[0]))}catch{tiles[i].val.textContent='\u00a3 ?'}});
+    tiles.slice(24).forEach(t=>t.val.hidden=true)
+  }catch(e){$('found').textContent='';throw e}finally{$('go').disabled=false}})()};
+async function openFound(c){if(!c.category)Object.assign(c,await tcg('cards/'+c.id));showCard(toBattle(c),{variants:variants(c)})}
+
+// ---- card sheet (a card you just found, or one of yours) ----
+function showCard(c,{variants:vs,slot}={}){
+  const d=$('sheet'),oled=el('canvas',{width:128,height:64}),val=el('b',{},money(c.pence)),when=el('small',{},'worth about');let sprite=null,v=vs?.[0],ready;
+  const pick=async()=>{val.textContent='...';c.pence=await pence(v);c.variant=v.label;c.priceAt=c.pence?Math.floor(Date.now()/1000):0;val.textContent=money(c.pence)};
+  if(vs)ready=Promise.all([pick(),makeSprite(c).then(s=>{sprite=s;drawOled(oled,c,s)})]);
+  else ready=api(`/api/cards?from=${slot}&n=1&sprites=1`).then(r=>{sprite=fromHex(r.cards[0].sprite);drawOled(oled,c,sprite)});
+  ready.catch(e=>toast(e.message));
+  const save=async()=>{await ready;if(slot!=null)return slot;const r=await api('/api/cards',{...c,sprite:toHex(sprite)});mine=[];if(state){state.count=r.count;state.totalPence=r.totalPence}showWorth();return r.slot};
+  const run=f=>guard(async e=>{const b=e.currentTarget;b.disabled=true;try{await f()}finally{b.disabled=false}});
+  const dmg=a=>a.damage?a.damage+['','+','\u00d7'][a.kind]:'heals';
+  const li=(a,b)=>el('li',{},el('span',{},a),el('span',{},b));
+  d.replaceChildren(el('div',{className:'sheet'},
+    el('div',{className:'top'},el('h2',{},c.name),el('div',{className:'price'},when,val)),
+    el('div',{className:'look'},el('div',{className:'pic'},c.img?el('img',{alt:c.name+' card',src:ART+c.img+'/low.webp'}):c.name),
+      el('div',{},...(fights(c)?[el('div',{className:'oled'},oled),el('p',{className:'cap'},'On the little screen')]:[]),
+        el('p',{className:'cap'},`${c.set} ${c.number}`),slot!=null?el('p',{className:'cap'},c.variant+(fights(c)?`. Won ${c.wins}, lost ${c.losses}.`:'')):null)),
+    vs&&vs.length>1?el('div',{style:'margin-top:10px'},el('label',{htmlFor:'ver'},'Which version is it?'),el('select',{id:'ver',onchange:guard(e=>{v=vs[e.target.value];ready=Promise.all([ready,pick()]);return ready})},...vs.map((x,i)=>el('option',{value:i},x.label)))):null,
+    el('ul',{className:'facts'},c.hp?li('HP',`${c.hp}${c.type?' '+c.type:''}`):li('This card can\'t fight, but you can keep it in your collection.',''),...c.attacks.map(a=>li(`${a.name} ${'\u25cf'.repeat(a.cost)}`,dmg(a))),c.weakType?li('Weak to '+c.weakType,(c.weakMul?'\u00d7':'+')+c.weakVal):null,c.resType?li('Resists '+c.resType,'-'+c.resVal):null),
+    el('div',{className:'stack'},
+      fights(c)?el('button',{className:'btn',onclick:run(async()=>enter('/api/set-player',await save()))},'Play as my card'):null,
+      fights(c)?el('button',{className:'btn',onclick:run(async()=>enter('/api/set-opponent',await save()))},'Send to the board to fight'):null,
+      slot==null?el('button',{className:'btn alt',onclick:run(async()=>{await save();d.close();toast(c.name+' saved to your cards.')})},'Just save it'):
+        el('button',{className:'btn alt',onclick:run(async()=>{if(await ask('Remove '+c.name+'?','Its wins and losses go too.',['Remove it','yes'],['Keep it','no'])!=='yes')return;await api('/api/cards/delete',{slot,id:c.id});mine=[];d.close();await refresh();await loadCards()})},'Remove from my cards'),
+      el('button',{className:'btn alt',onclick:()=>d.close()},'Close'))));
+  d.showModal();d.scrollTop=0}
+
+// ---- collection ----
+async function loadCards(force){
+  if(mine.length&&!force&&state&&mine.length===state.count)return drawCards();
+  $('cardsMsg').textContent='Loading...';const all=[];for(let from=0;from>=0;){const r=await api(`/api/cards?from=${from}&n=25`);all.push(...r.cards);from=r.next}
+  mine=all;if(state){state.count=all.length;state.totalPence=all.reduce((s,c)=>s+c.pence,0)}showWorth();drawCards()}
+function drawCards(){const f=$('filter').value.trim().toLowerCase(),by={new:(a,b)=>b.slot-a.slot,val:(a,b)=>b.pence-a.pence,name:(a,b)=>a.name.localeCompare(b.name),win:(a,b)=>b.wins-a.wins}[$('sort').value];
+  const list=mine.filter(c=>c.name.toLowerCase().includes(f)).sort(by);$('cardTools').hidden=!mine.length;
+  $('cardsMsg').textContent=!mine.length?'No cards yet. Tap Add to put your first one in.':f&&!list.length?'No cards with that name.':`${list.length} card${list.length===1?'':'s'}`;
+  $('mine').replaceChildren(...list.map(c=>tile(c,c.img,[c.number,c.wins||c.losses?`Won ${c.wins}, lost ${c.losses}`:''].filter(Boolean),money(c.pence),()=>showCard(c,{slot:c.slot}))))}
+$('filter').oninput=$('sort').onchange=drawCards;
+
+// ---- backup, restore, prices ----
+async function working(title,total,job){const d=$('ask'),bar=el('progress',{max:total||1,value:0}),t=el('p',{},'');d.replaceChildren(el('div',{className:'sheet'},el('h2',{},title),bar,t));d.onclose=null;const stop=e=>e.preventDefault();d.addEventListener('cancel',stop);d.showModal();
+  try{return await job(n=>{bar.value=n;t.textContent=`${n} of ${total}`})}finally{d.removeEventListener('cancel',stop);d.close()}}
+$('backup').onclick=guard(async()=>{await refresh();if(!state.count)return toast('There are no cards to back up yet.');
+  const cards=await working('Backing up',state.count,async tick=>{const all=[];for(let from=0;from>=0;){const r=await api(`/api/cards?from=${from}&n=10&sprites=1`);all.push(...r.cards.map(({slot,...c})=>c));from=r.next;tick(all.length)}return all});
+  const url=URL.createObjectURL(new Blob([JSON.stringify({app:'card-battle',version:1,saved:new Date().toISOString(),cards})],{type:'application/json'}));
+  const a=el('a',{href:url,download:`card-battle-${new Date().toISOString().slice(0,10)}.json`});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);toast(`${cards.length} cards saved to your phone's downloads.`)});
+$('restore').onclick=()=>$('file').click();
+$('file').onchange=guard(async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;let j;try{j=JSON.parse(await f.text())}catch{}
+  if(j?.app!=='card-battle'||!Array.isArray(j.cards)||!j.cards.every(c=>c&&typeof c.name==='string'))throw new Error("That isn't a Card Battle backup file.");
+  await refresh();const how=!state.count?'add':await ask('Restore '+j.cards.length+' cards?',`Saved ${new Date(j.saved).toLocaleDateString('en-GB')}. The board has ${state.count} now.`,['Add to what\'s there','add'],['Replace everything','replace'],['Cancel','']);
+  if(!how)return;
+  if(how==='replace'&&await ask('Delete the '+state.count+' cards on the board first?','They will be gone unless they are in a backup.',['Cancel','no'],['Delete and restore','yes'])!=='yes')return;
+  let done=0;try{await working('Restoring',j.cards.length,async tick=>{if(how==='replace')await api('/api/cards/clear',{confirm:'delete all cards'});for(const c of j.cards){await api('/api/cards',c);tick(++done)}})}
+  catch(e){throw new Error(`Stopped after ${done} of ${j.cards.length} cards. ${e.message}`)}
+  finally{mine=[];await refresh()}toast(`${done} cards restored.`);go('cards')});
+$('reprice').onclick=guard(async()=>{await refresh();await loadCards(true);if(!mine.length)return toast('No cards to price yet.');let n=0,missed=0;
+  await working('Updating prices',mine.length,async tick=>{for(let i=0;i<mine.length;i+=4){const part=mine.slice(i,i+4);
+    const got=await Promise.all(part.map(async c=>{try{const full=await tcg('cards/'+c.id);if(!full)return 0;const vs=variants(full),v=vs.find(v=>v.label===c.variant);return v?await pence(v):0}catch{return 0}}));
+    for(let k=0;k<part.length;k++){const c=part[k];if(!got[k])missed++;else if(got[k]!==c.pence||Date.now()/1000-c.priceAt>86400){const{cards:[old]}=await api(`/api/cards?from=${c.slot}&n=1&sprites=1`);await api('/api/cards',{...old,pence:got[k],priceAt:Math.floor(Date.now()/1000)})}tick(++n)}}});
+  mine=[];await refresh();toast(missed?`Prices updated. ${missed} had no price to look up.`:'Prices updated.')});
+
+// Tell the board this page is open. It shows its connect screen again after 30 s of silence.
+const ping=()=>{if(!document.hidden)fetch('/api/ping',{cache:'no-store'}).catch(()=>{})};setInterval(ping,10000);
+document.addEventListener('visibilitychange',()=>{ping();if(!document.hidden&&!busy&&tab==='battle')guard(refresh)()});
+go('battle');
+document.head.append(el('link',{rel:'stylesheet',href:'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap'}));
+</script></body></html>
+)=====";

@@ -1,0 +1,113 @@
+// Pretends to be the board, so the phone page can be tested on a PC without hardware.
+//   node tools/mock-board.js        then open http://localhost:8788
+// It serves the page straight out of page.h and copies the rules and API in card-battle.ino.
+// Cards are kept in memory only.
+const http = require('http'), fs = require('fs'), path = require('path');
+const PORT = 8788, PAGE = path.join(__dirname, '..', 'page.h');
+const HEAL = 3, MAX_ENERGY = 8;
+let slots = [], me = null, opp = null, phase = 'idle', won = false;
+
+const page = () => fs.readFileSync(PAGE, 'utf8').split('R"=====(')[1].split(')====="')[0];
+const rnd = n => Math.floor(Math.random() * n);
+const canFight = c => c.hp > 0 && c.attacks.some(a => a.damage);
+const totals = () => ({ count: slots.filter(Boolean).length, totalPence: slots.reduce((s, c) => s + (c ? c.pence : 0), 0) });
+const fail = (code, error) => { throw { code, error }; };
+
+function clean(j) {
+  if (!j.name) fail(400, 'The card has no name');
+  if (j.sprite && !/^[0-9a-f]{576}$/i.test(j.sprite)) fail(400, 'The sprite must be 576 hex digits');
+  const t = (s, n) => { let b = Buffer.from(String(s || '')); while (b.length > n - 1) b = Buffer.from([...b.toString()].slice(0, -1).join('')); return b.toString(); };
+  return { id: t(j.id || j.name, 28), variant: t(j.variant, 36), name: t(j.name, 40), set: t(j.set, 40), number: t(j.number, 16), img: t(j.img, 48),
+    type: t(j.type, 12), hp: j.hp | 0, dex: j.dex | 0, weakType: t(j.weakType, 12), weakVal: j.weakVal | 0, weakMul: j.weakMul ? 1 : 0, resType: t(j.resType, 12), resVal: j.resVal | 0,
+    pence: j.pence | 0, priceAt: j.priceAt | 0, wins: j.wins | 0, losses: j.losses | 0,
+    attacks: (j.attacks || []).slice(0, 4).map(a => ({ name: t(a.name || 'Attack', 28), cost: Math.min(a.cost | 0, MAX_ENERGY), damage: a.damage | 0, kind: a.damage ? Math.min(a.kind | 0, 2) : HEAL })),
+    sprite: j.sprite || '0'.repeat(576) };
+}
+const findSlot = c => slots.findIndex(s => s && s.id === c.id && s.variant === c.variant);
+const start = () => {
+  if (me) { me.hp = me.card.hp; me.energy = 1; }
+  if (opp) { opp.hp = opp.card.hp; opp.energy = 0; }
+  phase = me && opp ? 'ready' : 'idle';
+};
+const charge = a => { a.energy = Math.min(a.energy + 1, MAX_ENERGY); return { charge: true, name: '', damage: 0, heal: 0, roll: -1, weak: false, resist: false, selfOnly: false }; };
+function strike(a, d, i) {
+  const m = a.card.attacks[i], b = { charge: false, name: m.name, damage: 0, heal: 0, roll: -1, weak: false, resist: false, selfOnly: m.kind === HEAL };
+  a.energy -= m.cost;
+  if (m.kind === HEAL) {
+    const share = Math.floor(a.card.hp * Math.max(m.cost, 1) / 10), was = a.hp;
+    a.hp = Math.min(a.card.hp, a.hp + Math.max(10, Math.floor(share / 10) * 10)); b.heal = a.hp - was; return b;
+  }
+  let dmg = m.damage;
+  if (m.kind === 1) { b.roll = rnd(2); if (b.roll) dmg += Math.max(10, Math.floor((Math.floor(dmg / 2) + 9) / 10) * 10); }
+  if (m.kind === 2) { b.roll = 1 + rnd(3); dmg *= b.roll; }
+  if (a.card.type) {
+    if (d.card.weakVal && d.card.weakType === a.card.type) { b.weak = true; dmg = d.card.weakMul ? dmg * d.card.weakVal : dmg + d.card.weakVal; }
+    if (d.card.resVal && d.card.resType === a.card.type) { b.resist = true; dmg = Math.max(0, dmg - d.card.resVal); }
+  }
+  b.damage = dmg; d.hp = Math.max(0, d.hp - dmg); return b;
+}
+function boardTurn() {
+  opp.energy = Math.min(opp.energy + 1, MAX_ENERGY);
+  const can = []; let best = 0, later = 0;
+  opp.card.attacks.forEach((a, i) => {
+    if (a.kind === HEAL && opp.hp === opp.card.hp) return;
+    if (a.cost <= opp.energy) { can.push(i); best = Math.max(best, a.damage); } else later = Math.max(later, a.damage);
+  });
+  return !can.length || (later > best && rnd(100) < 35) ? charge(opp) : strike(opp, me, can[rnd(can.length)]);
+}
+const state = () => ({ phase, won, ...totals(), max: 1600, fw: 'mock', storage: true, heap: 0, uptime: 60, started: 'Pretend', signal: -50, wifiDrops: 0, mv: 3300, mvMin: 3300, slowest: 0, opp, me });
+
+const routes = {
+  'GET /api/state': state,
+  'GET /api/ping': () => ({}),
+  'GET /api/cards': (_, q) => {
+    const n = Math.min(Math.max(+q.get('n') || 1, 1), 50), out = []; let s = +q.get('from') || 0;
+    for (; s < slots.length && out.length < n; s++) if (slots[s]) { const { sprite, ...c } = slots[s]; out.push({ slot: s, ...c, ...(q.get('sprites') === '1' ? { sprite } : {}) }); }
+    const next = slots.findIndex((c, i) => i >= s && c);
+    return { cards: out, next };
+  },
+  'POST /api/cards': j => {
+    const c = clean(j); let s = findSlot(c);
+    if (s >= 0) { if (j.wins === undefined) { c.wins = slots[s].wins; c.losses = slots[s].losses; } if (!c.pence) { c.pence = slots[s].pence; c.priceAt = slots[s].priceAt; } }
+    else { s = slots.findIndex(x => !x); if (s < 0) s = slots.length; }
+    slots[s] = c; return { slot: s, ...totals() };
+  },
+  'POST /api/cards/delete': j => { if (!slots[j.slot] || slots[j.slot].id !== j.id) fail(404, "That card isn't in the collection"); slots[j.slot] = null; return { slot: j.slot, ...totals() }; },
+  'POST /api/cards/clear': j => { if (j.confirm !== 'delete all cards') fail(400, 'Not confirmed'); slots = []; return { slot: -1, ...totals() }; },
+  'POST /api/set-opponent': j => set(j, c => opp = { hp: 0, energy: 0, card: c }),
+  'POST /api/set-player': j => set(j, c => me = { hp: 0, energy: 0, card: c }),
+  'POST /api/rematch': () => { if (me && opp) start(); return state(); },
+  'POST /api/reset': () => { me = opp = null; phase = 'idle'; return state(); },
+  'POST /api/player-attack': j => {
+    if (phase !== 'ready') fail(409, phase === 'over' ? 'The battle is over' : 'Pick both cards first');
+    const m = me.card.attacks[j.attack];
+    if (!j.charge) { if (!m) fail(400, 'No such attack'); if (m.cost > me.energy) fail(409, 'Not enough energy for that attack'); }
+    const attack = j.charge ? charge(me) : strike(me, opp, j.attack), after = me.hp;
+    let counterAttack = null;
+    if (opp.hp > 0) { counterAttack = boardTurn(); if (me.hp > 0) me.energy = Math.min(me.energy + 1, MAX_ENERGY); }
+    if (!opp.hp || !me.hp) {
+      phase = 'over'; won = !opp.hp;
+      const a = slots[findSlot(me.card)], b = slots[findSlot(opp.card)];
+      if (a) won ? a.wins++ : a.losses++; if (b) won ? b.losses++ : b.wins++;
+    }
+    return { opponentHp: opp.hp, playerHp: me.hp, playerHpAfterAttack: after, playerEnergy: me.energy, opponentEnergy: opp.energy, defeated: !opp.hp, over: phase === 'over', won: phase === 'over' && won, attack, counterAttack };
+  },
+};
+function set(j, put) {
+  const c = Number.isInteger(j.slot) && j.slot >= 0 ? slots[j.slot] && { ...slots[j.slot] } : clean(j);
+  if (!c) fail(400, "That card isn't in the collection");
+  if (!canFight(c)) fail(400, "That card can't fight: it has no HP or no attacks");
+  put(c); start(); return state();
+}
+
+http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x'); let body = '';
+  const send = (code, type, out) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(out); };
+  req.on('data', d => body += d).on('end', () => {
+    if (u.pathname === '/') return send(200, 'text/html; charset=utf-8', page());
+    const f = routes[req.method + ' ' + u.pathname];
+    if (!f) return send(404, 'application/json', '{"error":"Not found"}');
+    try { send(200, 'application/json', JSON.stringify(f(body ? JSON.parse(body) : {}, u.searchParams))); }
+    catch (e) { send(e.code || 500, 'application/json', JSON.stringify({ error: e.error || String(e) })); }
+  });
+}).listen(PORT, '127.0.0.1', () => console.log('Pretend board on http://localhost:' + PORT));

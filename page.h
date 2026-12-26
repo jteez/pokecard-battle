@@ -23,15 +23,15 @@ button{cursor:pointer;touch-action:manipulation}
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:0 2px 4px;color:var(--navy)}
 h1{font:700 14px/1.4 var(--big);margin:0;letter-spacing:-.5px}
 #worth{background:var(--ink);color:var(--pale);padding:5px 9px 4px;text-align:right;min-width:104px;border-radius:3px}
+#snd{background:none;border:0;padding:0;min-height:46px;display:grid;place-items:center}#snd canvas{width:26px;height:22px}
 #worth small{display:block;font-size:15px;line-height:1;color:var(--lcd)}
 #worth b{font:15px/1.35 var(--big);letter-spacing:-1px}
 .bezel{background:var(--bezel);border-radius:10px 10px 34px 10px;padding:16px;flex:1;display:flex}
 main{background:var(--lcd);flex:1;min-width:0;padding:12px;box-shadow:inset 0 0 0 3px var(--ink);position:relative}
-nav{display:grid;grid-template-columns:1fr 1fr 28px .8fr;gap:8px;position:sticky;top:0;z-index:5;background:var(--shell);padding:6px 0 11px;margin:0 -2px}
-nav .apart{grid-column:4}
-nav button{background:var(--btn);color:#fff;border:0;border-radius:22px;min-height:46px;font:10px/1 var(--big);box-shadow:0 3px 0 #5b1033}
+nav{display:grid;grid-template-columns:1fr 1fr 44px .8fr;gap:8px;position:sticky;top:0;z-index:5;background:var(--shell);padding:6px 0 11px;margin:0 -2px}
+nav [data-go]{background:var(--btn);color:#fff;border:0;border-radius:22px;min-height:46px;font:10px/1 var(--big);box-shadow:0 3px 0 #5b1033}
 nav button[aria-current=page]{background:var(--navy);box-shadow:0 3px 0 #0f1138}
-nav button:active{transform:translateY(2px);box-shadow:0 1px 0 #0f1138}
+nav [data-go]:active{transform:translateY(2px);box-shadow:0 1px 0 #0f1138}
 h2{font:12px/1.5 var(--big);margin:0 0 10px}
 p{margin:0 0 10px}
 .btn{background:var(--ink);color:var(--pale);border:0;padding:10px 12px;min-height:46px;font-size:21px;width:100%}
@@ -47,11 +47,14 @@ input::placeholder{color:#5d7a3c;opacity:1}
 .link{background:none;border:0;padding:8px 0;text-decoration:underline;font-size:18px}
 canvas{image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pixelated;display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin-top:12px}
-.tile{background:none;border:0;padding:0;text-align:left;font-size:18px;line-height:1.1;min-width:0}
+.tile{align-self:start;background:none;border:0;padding:0;text-align:left;font-size:18px;line-height:1.1;min-width:0}
 .pic{display:grid;place-items:center;aspect-ratio:63/88;background:var(--mid);color:var(--pale);border-radius:5px;overflow:hidden;text-align:center;font-size:17px;margin-bottom:4px}
 .pic img{width:100%;height:100%;object-fit:cover;display:block}
 .tile b,.tile span{display:block;overflow-wrap:anywhere}
 .tile b{font-weight:400;font-size:20px}
+.tight{margin-top:8px;align-items:center}.tight span{flex:none;font-size:28px}.tight .mini{flex:none;width:52px;align-self:stretch}
+#found{margin:10px 0 6px}#found:empty{display:none}
+.kinds{display:flex;gap:6px;overflow-x:auto;margin:0 -12px 10px;padding:0 12px 4px;scrollbar-width:none}.kinds:empty{display:none}.kinds button{flex:none;background:var(--pale);border:3px solid var(--ink);padding:6px 9px;font-size:19px;line-height:1}.kinds button[aria-pressed=true]{background:var(--ink);color:var(--pale)}
 .tile .val{background:var(--ink);color:var(--pale);width:max-content;padding:1px 6px;margin-top:3px}
 
 .slots{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:7px;align-items:stretch;margin-bottom:12px}
@@ -103,6 +106,7 @@ details{border-top:2px solid var(--ink)}summary{cursor:pointer;font-size:20px;pa
 .legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;font-size:18px;margin-bottom:10px}.legend h3{grid-column:1/-1;font:400 18px/1 var(--txt);margin:4px 0 0;text-decoration:underline}
 .log:empty::before{content:"Nothing yet."}
 .tick{display:flex;align-items:center;gap:10px;font-size:20px}.tick input{appearance:auto;-webkit-appearance:auto;width:26px;min-height:26px;flex:none;accent-color:var(--ink)}
+input[type=range]{appearance:auto;-webkit-appearance:auto;padding:0;border:0;background:none;accent-color:var(--ink)}
 .log{list-style:none;margin:0;padding:0;font-size:18px;max-height:180px;overflow:auto}
 
 dialog{border:0;padding:0;background:var(--lcd);color:var(--ink);width:min(456px,100vw - 16px);max-height:calc(100dvh - 16px);box-shadow:0 0 0 4px var(--ink)}
@@ -122,10 +126,11 @@ dialog::backdrop{background:rgba(35,38,94,.75)}
 progress{width:100%;height:18px;accent-color:var(--ink)}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.slot.empty i{animation:none}.bar i,.pv canvas:first-child{transition:none}}
-</style></head><body>
+</style>
+<script id="lettering">try{if(localStorage.fonts)document.head.appendChild(document.createElement('style')).textContent=localStorage.fonts}catch(e){}</script></head><body>
 <div class="shell">
 <header><h1>CARD<br>BATTLE</h1><div id="worth" aria-live="polite"><small>&nbsp;</small><b>&nbsp;</b></div></header>
-<nav aria-label="Main"><button data-go="battle">Battle</button><button data-go="cards">Cards</button><button data-go="more" class="apart">More</button></nav>
+<nav aria-label="Main"><button data-go="battle">Battle</button><button data-go="cards">Cards</button><button id="snd"></button><button data-go="more">More</button></nav>
 <div class="bezel"><main>
 
 <div class="picking" id="pickBar" hidden><span id="pickText"></span><button class="link" id="pickStop">Cancel</button></div>
@@ -147,7 +152,8 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
    <li><b>Charge</b> skips your attack for 1 extra energy.</li>
    <li><b>Weak</b> and <b>resists</b> are about the attacker's type. Weak usually means double damage. Resists means less.</li>
    <li>A + attack flips a coin for a bonus. A &times; attack hits 1 to 3 times.</li>
-   <li>Moves with no damage heal instead.</li></ul></details>
+   <li>Moves with no damage heal, add energy, or stop the other one: asleep, paralysed, confused or blocked means it misses a turn. Poison and burns hurt every turn.</li>
+   <li><b>Flip</b> means it only works if the coin lands on heads.</li></ul></details>
   <details><summary>Battle log</summary><ol class="log" id="log"></ol></details></div>
   <button class="link" id="quit">Leave this battle</button>
  </div>
@@ -156,13 +162,13 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
 <section id="t-add" hidden>
  <button class="link" id="back">&lsaquo; Back</button>
  <h2 id="addTitle">Add a card</h2>
- <p>Type the small number from the bottom corner of the card, then tap the card's picture.</p>
  <p id="addNote" hidden>This one is just for the battle. It won't be added to your cards unless you ask.</p>
- <form id="find"><div class="row"><div><label for="num">Number</label><input id="num" inputmode="numeric" autocomplete="off" autocapitalize="characters" placeholder="58"></div><span class="slash" aria-hidden="true">/</span><div><label for="tot">Out of</label><input id="tot" inputmode="numeric" autocomplete="off" autocapitalize="characters" placeholder="102"></div></div>
- <button type="button" class="link" id="letters">Letters in the number, or no "out of"?</button>
- <div id="nameBox" hidden><label for="nm">Name</label><input id="nm" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Pikachu"></div>
- <button class="btn" id="go" style="margin-top:10px">Find the card</button></form>
- <p id="found" style="margin-top:12px" aria-live="polite"></p><div class="grid" id="hits"></div>
+ <form id="find"><label for="nm">Name, plus corner number if needed</label><input id="nm" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Pikachu" enterkeyhint="search">
+ <div class="row tight"><input id="num" inputmode="numeric" autocomplete="off" autocapitalize="characters" aria-label="Number from the corner of the card" placeholder="No. 58"><span aria-hidden="true">/</span><input id="tot" inputmode="numeric" autocomplete="off" autocapitalize="characters" aria-label="Out of" placeholder="102"><button type="button" class="mini" id="letters" aria-label="Letters in the number" aria-pressed="false">ABC</button></div>
+ <button hidden></button></form>
+ <p id="found" aria-live="polite"></p><div class="kinds" id="kinds"></div>
+ <select id="inSet" aria-label="Which set" hidden></select><div class="grid" id="hits"></div>
+ <button class="btn alt" id="more" style="margin-top:12px" hidden>Show more</button>
 </section>
 
 <section id="t-cards" hidden>
@@ -181,6 +187,8 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
  <button class="btn alt" id="reprice">Update all prices</button>
  <h2 style="margin-top:20px">Battle</h2><label class="tick"><input type="checkbox" id="hints">Show weak, resists and real damage</label>
  <label for="pool" style="margin-top:10px">Random cards come from</label><select id="pool"><option value="mine">My cards</option><option value="all">Every card there is</option></select>
+ <h2 style="margin-top:20px">Sound</h2><label class="tick"><input type="checkbox" id="sound">Sound effects</label>
+ <label for="vol" style="margin-top:10px">Volume</label><input type="range" id="vol" min="5" max="100" step="5">
  <h2 style="margin-top:20px">Board</h2><p id="info"></p><a href="/setup" style="color:inherit">Change Wi-Fi</a>
 </section>
 </main></div>
@@ -216,18 +224,41 @@ function sets(){return setsP||(setsP=(async()=>{const[all,pocket]=await Promise.
   const digital=new Set((pocket?.sets||[]).map(s=>s.id));return new Map(all.filter(s=>!digital.has(s.id)).map(s=>[s.id,s]))})().catch(e=>{setsP=null;throw e}))}
 const tidy=s=>s.trim().toUpperCase().replace(/^0+(?=\d)/,'');
 const setId=id=>id.slice(0,id.lastIndexOf('-'));
-async function find(num,tot,name){
-  const all=await sets();num=tidy(num);tot=tidy(tot);name=name.trim();let hits;
-  if(/^\d+$/.test(num)&&/^\d+$/.test(tot)){
-    const cand=[...all.values()].filter(s=>s.cardCount.official===+tot).slice(0,30);
-    hits=(await pool(cand,6,async s=>await tcg(`sets/${s.id}/${num}`)||(num.length<3?await tcg(`sets/${s.id}/${num.padStart(3,'0')}`):null))).filter(Boolean);
-    if(name)hits=hits.filter(c=>c.name.toLowerCase().includes(name.toLowerCase()))
-  }else{
-    const q=new URLSearchParams();if(name)q.set('name',name);if(num)q.set('localId',num);
-    hits=(await tcg('cards?'+q)||[]).filter(c=>all.has(setId(c.id))&&(!num||tidy(String(c.localId))===num));
-    const size=tot.match(/\d+/);if(size&&hits.length>1){const m=hits.filter(c=>all.get(setId(c.id)).cardCount.official===+size[0]);if(m.length)hits=m}
-  }
-  return hits.map(c=>({...c,setName:all.get(setId(c.id))?.name||c.set?.name||''}))}
+
+// ---- the card list: every card's name and number, kept on the phone so searching is instant ----
+const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\u2640/g,' f ').replace(/\u2642/g,' m ').replace(/[\u2606\u2605]/g,' star ').replace(/\u03b4/g,' delta ').replace(/\u25c7/g,' prism ').replace(/['\u2019.]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const squash=s=>plain(s).replace(/ /g,'');
+let listP=null;
+// Kept as one line of text a set, about 0.5 MB in all: [id, name, how many cards, series, "number|name" lines]. A "-" means no picture
+async function fetchList(){const[all,cards]=await Promise.all([sets(),tcg('cards')]),by=new Map();
+  for(const c of cards){const s=setId(c.id);if(all.has(s))(by.get(s)||by.set(s,[]).get(s)).push(c)}
+  const list=[...all.values()].filter(s=>by.has(s.id)).map(s=>{const l=by.get(s.id);return[s.id,s.name,s.cardCount.official,(l.find(c=>c.image)?.image||'').replace(ART,'').split('/')[0],l.map(c=>(c.image?'+':'-')+c.localId+'|'+c.name).join('\n')]});
+  try{localStorage.cardList=JSON.stringify({at:Date.now(),list})}catch(e){console.warn('No room to keep the card list',e)}
+  return list}
+function unpackList(list){const names=new Map(),out=[];
+  list.forEach(([id,setName,size,series,lines],age)=>{const setKey=plain(setName);for(const l of lines.split('\n')){const i=l.indexOf('|'),localId=l.slice(1,i),name=l.slice(i+1);let k=names.get(name);if(!k){const w=plain(name);names.set(name,k={name,words:' '+w+' ',key:w.replace(/ /g,'')})}
+    out.push({id:id+'-'+localId,localId,name,k,setName,setKey,size,age,image:l[0]==='+'?`${ART}${series}/${id}/${localId}`:''})}});
+  return{cards:out,names:[...names.values()]}}
+function cardList(){return listP||(listP=(async()=>{let old=null;try{old=JSON.parse(localStorage.cardList)}catch{}
+  if(old?.list?.length){if(Date.now()-old.at>3*864e5)fetchList().then(l=>listP=Promise.resolve(unpackList(l))).catch(()=>{});return unpackList(old.list)}
+  return unpackList(await fetchList())})().catch(e=>{listP=null;throw e}))}
+// How many letters differ, up to a limit. For spelling mistakes
+function slip(a,b,max){if(Math.abs(a.length-b.length)>max)return 9;let p=Array.from({length:b.length+1},(_,i)=>i),pp;for(let i=1;i<=a.length;i++){const r=[i];let low=i;for(let j=1;j<=b.length;j++){r[j]=Math.min(p[j]+1,r[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])r[j]=Math.min(r[j],pp[j-2]+1);low=Math.min(low,r[j])}if(low>max)return 9;pp=p;p=r}return p[b.length]}
+function search({cards,names},text,num,tot){
+  const both=text.match(/([a-z]*\d+[a-z]*)\s*\/\s*([a-z]*\d+)/i);if(both){text=text.replace(both[0],' ');num=num||both[1];tot=tot||both[2]}
+  num=tidy(num);tot=tidy(tot);const words=plain(text).split(' ').filter(Boolean),whole=words.join(''),score=new Map();let near=false;
+  if(!whole&&!num)return{hits:[],near};
+  const has=(k,w)=>w.length>2?k.key.includes(w):k.words.includes(' '+w+' ');
+  const rate=k=>!whole||k.key===whole?0:k.key.startsWith(whole)?1:k.key.includes(whole)&&whole.length>2?2:words.every(w=>has(k,w))?3:9;
+  for(const k of names)score.set(k,rate(k));
+  let hits=[];
+  for(const c of cards){let r=score.get(c.k);
+    if(r===9&&words.length>1){const left=words.filter(w=>!has(c.k,w));if(left.length<words.length&&left.every(w=>c.setKey.includes(w)||tidy(c.localId)===w.toUpperCase()))r=4}   // "pikachu base", "pikachu 58"
+    if(r<9)hits.push([r,c])}
+  if(!hits.length&&whole.length>3){const max=whole.length>6?2:1,ok=new Set(names.filter(k=>[k.key,k.words.trim().split(' ')[0]].some(x=>x.length>3&&slip(whole,x,max)<=max)));hits=cards.filter(c=>ok.has(c.k)).map(c=>[5,c]);near=hits.length>0}
+  if(num)hits=hits.filter(([,c])=>tidy(c.localId)===num);
+  const size=tot.match(/\d+/);if(size){const m=hits.filter(([,c])=>c.size===+size[0]);if(m.length||/^\d+$/.test(tot)&&/^\d+$/.test(num))hits=m}
+  return{hits:hits.sort((a,b)=>a[0]-b[0]||a[1].k.key.length-b[1].k.key.length||b[1].age-a[1].age).map(h=>h[1]),near}}
 
 // ---- prices ----
 let ratesP=null;
@@ -249,8 +280,24 @@ async function pence(v){const p=v.pricing;if(!p)return 0;const r=await rates(),c
   for(const k of keys){const usd=tp[k]?.marketPrice;if(usd&&r.USD)return Math.round(usd*r.USD*100)}return 0}
 
 // ---- turning a database card into a battle card ----
+// What an attack with no damage number really does, read from its text. Same list as Effect in card-battle.ino:
+// 1 heal, 2 energy, 3 asleep, 4 paralysed, 5 confused, 6 blocked, 7 poisoned, 8 burned
+function special(text,cost){
+  const t=(text||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\u2019/g,"'").replace(/<[^>]*>|\([^)]*\)/g,' '),has=r=>r.test(t);let m;
+  const flip=has(/flip (a|2|3) coins?/)&&has(/if (heads|tails, this attack does nothing|either|both)/)?1:0,each=has(/for each|times the/),ready=n=>({effect:2,flip:0,amount:cost+n});
+  if((m=t.match(/does (\d+) (?:more )?damage (?:times|for each|to (?!itself|this|your|each of your (?!opponent)|1 of your (?!opponent)))/)||t.match(/(\d+) damage to (?:each of |1 of |2 of |one of )?your opponent's/)||t.match(/\bdo (\d+) damage to (?:it|that)\b/)))return{damage:+m[1],kind:each?2:0};
+  if((m=t.match(/(?:put|place) (?:up to )?(\d+|an?) damage counters? on (?!this|your (?!opponent)|1 of your (?!opponent)|each of your (?!opponent)|itself)/)||t.match(/move (\d+|an?) damage counters? from [^.]* to (?:the defending|1 of your opponent|your opponent)/)))return{damage:(+m[1]||1)*10,kind:each?2:0};
+  if((m=t.match(/heal (\d+|all)/)))return{effect:1,flip,amount:+m[1]||999};
+  if((m=t.match(/remove (?:up to )?(\d+|all|any number|an?) (?:of )?damage counters?/)))return{effect:1,flip,amount:/^a(ll|ny)/.test(m[1])?999:(+m[1]||1)*10};
+  const them=t.split('.').filter(x=>/defending|opponent|both|that pokemon/.test(x)&&/now|make/.test(x)).join('.');
+  for(const[r,effect]of[[/paralyzed/,4],[/asleep/,3],[/confused/,5],[/poisoned/,7],[/burned/,8]])if(r.test(them)){const n=t.match(/put (\d+) damage counters instead/)||t.match(/takes (\d+)0 poison damage/);return{effect,flip,amount:effect===7?n?n[1]*10:10:effect===8?20:0}}
+  if(has(/next turn|during your opponent/)){if(has(/can't (attack|use)|prevent (all|any)|takes? no damage|does nothing/))return{effect:6,flip,amount:0};if(has(/less damage|reduced by|damage is reduced/))return{effect:6,flip:1,amount:0};if(has(/more damage|base damage/))return ready(2)}
+  if(has(/energy/)&&has(/attach|move[^.]*energy|gain[^.]*energy/)&&!has(/discard[^.]*opponent/))return ready(has(/up to [2-9]|any number|as many|each of|\b[2-5]\b[^.]*energy|energy cards/)?2+!has(/each of/):2);
+  return ready(1)}   // needs a deck, a bench or something else we don't have: get ready for the next attack instead
+const EFFECT=['heals','heals','','sleep','paralyse','confuse','block','poison','burn'];
+const does=a=>a.damage?a.damage+['','+','\u00d7'][a.kind]:(a.flip?'flip: ':'')+(a.effect===2?`+${a.amount} \u25cf`:a.effect===1&&a.amount?'heals '+(a.amount>998?'all':a.amount):EFFECT[a.effect||0]);
 function toBattle(c){
-  let attacks=(c.attacks||[]).map(a=>{const s=String(a.damage??''),n=parseInt(s)||0;return{name:a.name||'Attack',cost:(a.cost||[]).length,kind:!n?3:/[x\u00d7]/i.test(s)?2:s.includes('+')?1:0,damage:n}}).slice(0,4);
+  let attacks=(c.attacks||[]).map(a=>{const s=String(a.damage??''),n=parseInt(s)||0;const cost=(a.cost||[]).length;return{name:a.name||'Attack',cost,damage:n,kind:!n?3:/[x\u00d7]/i.test(s)?2:s.includes('+')?1:0,...(n?{}:special(a.effect,cost))}}).slice(0,4);
   const hp=+c.hp||0;
   if(hp&&!attacks.some(a=>a.damage))attacks=[...attacks.slice(0,3),{name:'Tackle',cost:1,kind:0,damage:10}];
   const w=c.weaknesses?.[0],r=c.resistances?.[0],num=s=>parseInt(String(s||'').replace(/\D/g,''))||0;
@@ -303,10 +350,10 @@ function showWorth(){
   else worth('Collection',state?state.totalPence:null)}
 let addFrom='cards';   // where to go back to after adding a card
 let picking=null;      // 'm' or 'o' while choosing a card for that side
-function go(t){if(t==='add'&&tab!=='add'){addFrom=tab;$('find').reset();$('hits').replaceChildren();$('found').textContent=''}tab=t;if(t==='battle'||t==='more')picking=null;
+function go(t){if(t==='add'&&tab!=='add'){addFrom=tab;$('find').reset();lookUp()}tab=t;if(t==='battle'||t==='more')picking=null;
   $('addTitle').textContent=picking==='o'?'Find an opponent':'Add a card';$('addNote').hidden=picking!=='o';$('pickBar').hidden=!picking;if(picking)$('pickText').textContent=picking==='m'?'Choosing your card':"Choosing the board's card";
   for(const s of['battle','add','cards','more'])$('t-'+s).hidden=s!==t;
-  const at=t==='add'?addFrom:t;document.querySelectorAll('nav button').forEach(b=>b.dataset.go===at?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  const at=t==='add'?addFrom:t;document.querySelectorAll('nav [data-go]').forEach(b=>b.dataset.go===at?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   scrollTo(0,0);showWorth();if(t==='cards')guard(loadCards)();if(t==='battle'&&!busy)guard(refresh)();if(t==='more')guard(async()=>{await refresh();
     $('info').textContent=state.storage?`${state.count} of ${state.max} cards stored. Version ${state.fw}. On for ${Math.floor(state.uptime/60)} min, Wi-Fi signal ${state.signal>-60?'good':state.signal>-72?'fair':'weak'} (${state.signal}), ${state.wifiDrops} drop-outs, lowest power ${(state.mvMin/1000).toFixed(2)} V. Last start: ${state.started}.`:'The board has nowhere to store cards. Set Flash Size to 4MB (FS:2MB) and upload again.'})()}
 $('back').onclick=()=>go(addFrom);$('pickStop').onclick=()=>go('battle');
@@ -349,7 +396,52 @@ async function playFx(cv,fx,ms){   // the target fades down, the effect fades in
     if(t>=ms-STEP.fade)pic.classList.remove('dim');cv.style.opacity=Math.max(0,Math.min(1,Math.min(t-150,ms-150-t)/250));
     g.clearRect(0,0,50,50);if(t>150)fxFrame(g,fx,(t-150)>>1,(ms-300)>>1,1,1,'#f6fbd8','#0f380f');requestAnimationFrame(step)};requestAnimationFrame(step)});
   g.clearRect(0,0,50,50);pic.classList.remove('dim')}
-const fxOf=(f,b)=>b.charge?CHARGE:b.selfOnly?HEAL:Math.max(0,FX.indexOf(f.card.type));
+const fxOf=(f,b)=>b.charge||b.effect===2?CHARGE:b.selfOnly?HEAL:Math.max(0,FX.indexOf(f.card.type));
+
+// ---- sound: made by the phone as it plays, so there is nothing to download but the cries ----
+const saved=k=>{try{return localStorage[k]}catch{}},keep=(k,v)=>{try{localStorage[k]=v}catch{}};
+let ac=null,out=null,hiss=null,sound=saved('sound')!=='off';
+const setVol=()=>{if(out)out.gain.value=((+saved('volume')||50)/100)**1.5};
+// Phones only allow sound after a tap, so this runs on every tap until it's awake
+function wake(){if(!sound)return null;try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createGain();out.connect(ac.createDynamicsCompressor()).connect(ac.destination);setVol();
+    hiss=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=hiss.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  if(ac.state==='suspended')ac.resume()}catch(e){console.warn('No sound',e);ac=null}return ac}
+document.addEventListener('pointerdown',wake);
+function env(at,len,vol,soft){const g=ac.createGain(),t=ac.currentTime+at;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+(soft||.008));g.gain.exponentialRampToValueAtTime(.0001,t+len);g.connect(out);return g}
+function tone(type,f0,f1,at,len,vol,soft){const o=ac.createOscillator(),t=ac.currentTime+at;o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+len);o.connect(env(at,len,vol,soft));o.start(t);o.stop(t+len+.02);return o}
+function noise(kind,f0,f1,q,at,len,vol,soft){const n=ac.createBufferSource(),f=ac.createBiquadFilter(),t=ac.currentTime+at;n.buffer=hiss;n.loop=true;f.type=kind;f.Q.value=q;f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+len);n.connect(f).connect(env(at,len,vol,soft));n.start(t,Math.random());n.stop(t+len+.02)}
+// Phone speakers can't play much below 300 Hz, so every thump starts higher than you'd expect.
+// One for each effect, in FX order and in time with the picture, which shows from 0.15 s to 1.85 s
+function fxSound(fx){if(!sound||!wake())return;const r=Math.random;switch(fx){
+  case 1:for(let i=0;i<5;i++)noise('bandpass',2200+r()*900,3800,1.6,.15+i*.31,.34,.65,.12);break;
+  case 2:noise('bandpass',420,1100,.6,.15,1.7,.7,.35);for(let i=0;i<20;i++)noise('bandpass',1100+r()*2200,800,3,.2+r()*1.5,.06,1.8);break;
+  case 3:noise('lowpass',250,1500,.8,.1,1,.5,.5);noise('lowpass',1500,260,.8,.95,.95,.45,.05);for(let i=0;i<7;i++)tone('sine',500+r()*300,1300+r()*500,.2+i*.22,.09,.13);break;
+  case 4:for(let i=0;i<4;i++){const t=.15+i*.35;tone('sawtooth',2400,90,t,.2,.16);tone('square',1500,60,t+.02,.16,.1);noise('highpass',2500,5000,.7,t,.13,.3)}break;
+  case 5:for(let i=0;i<4;i++){tone('sine',330+i*70,760+i*90,.15+i*.4,.62,.18,.2);tone('sine',337+i*70,748+i*90,.15+i*.4,.62,.15,.2)}break;
+  case 6:for(let i=0;i<3;i++){const t=.17+i*.56;tone('triangle',430,60,t,.2,.75);noise('bandpass',1100,300,.8,t,.1,.9)}break;
+  case 7:for(let i=0;i<3;i++)noise('bandpass',3600,500,2,.17+i*.24,.34,1.3,.02);tone('sawtooth',170,85,.2,1.4,.16,.3);break;
+  case 8:for(const[t,f]of[[.17,1100],[.6,1420]])for(const k of[1,1.51,2.37,3.13])tone('triangle',f*k,f*k*.985,t,.8/k+.15,.15);noise('highpass',5000,7500,.7,1,.4,.1);break;
+  case 9:for(let i=0;i<11;i++)tone('sine',[1047,1319,1568,2093,1760][i*3%5],[1047,1319,1568,2093,1760][i*3%5]*1.01,.16+i*.15,.36,.3);break;
+  case 10:for(let i=0;i<5;i++){const t=.15+i*.17;tone('triangle',1500-i*90,190,t,.5,.12,.05);tone('triangle',330,45,t+.55,.32,.5);noise('bandpass',900,220,.7,t+.55,.3,.7)}break;
+  case HEAL:[523,659,784,1047,1319].forEach((f,i)=>{tone('sine',f,f,.15+i*.24,.9,.27,.03);tone('triangle',f*2,f*2,.15+i*.24,.5,.09,.03)});break;
+  case CHARGE:tone('triangle',170,620,.1,3,.34,.6);tone('sawtooth',171,628,.1,3,.06,.8);for(let i=0;i<12;i++)tone('sine',500+i*95,590+i*105,.3+i*.225,.12,.14);break;
+  default:for(const t of[.17,1.02]){tone('triangle',420,80,t,.18,.55);noise('bandpass',1200,500,1,t,.12,.6)}}}
+function thump(b){if(!sound||!wake())return;if(b.resist&&!b.weak){tone('triangle',240,90,0,.2,.6);return}tone('triangle',460,55,0,.3,.8);noise('bandpass',b.weak?1900:1000,260,.7,0,.2,1.1);if(b.weak){tone('square',520,90,.03,.3,.22);tone('triangle',380,50,.17,.36,.8)}}
+function jingle(won){if(!sound||!wake())return;(won?[[523,0],[659,.13],[784,.26],[1047,.39],[880,.62],[1047,.78]]:[[392,0],[349,.24],[311,.48],[262,.74]]).forEach(([f,t],i,l)=>{const len=i===l.length-1?.8:.2;tone('square',f,f,t,len,.13);tone('triangle',f/2,f/2,t,len,.22)})}
+// Real cries, by Pokedex number. Some cards don't have one, so find the Pokemon inside the card's name
+let speciesP=null;const cries=new Map();
+async function dexOf(c){if(c.dex)return c.dex;speciesP=speciesP||fetch('https://pokeapi.co/api/v2/pokemon-species?limit=2000').then(r=>r.json()).then(j=>j.results.map(x=>[squash(x.name),+x.url.match(/(\d+)\/$/)[1]])).catch(()=>{speciesP=null;return[]});
+  const k=squash(c.name);return(await speciesP).filter(([n])=>k.includes(n)).sort((a,b)=>b[0].length-a[0].length)[0]?.[1]||0}
+const getCry=c=>{if(!cries.has(c.name))cries.set(c.name,(async()=>{const n=await dexOf(c);if(!n)return null;const r=await fetch(`https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/latest/${n}.ogg`);return r.ok?await ac.decodeAudioData(await r.arrayBuffer()):null})().catch(()=>null));return cries.get(c.name)};
+async function cry(c,faint){if(!sound||!wake())return;const b=await Promise.race([getCry(c),sleep(1500)]);if(!sound||!ac)return;
+  if(b){const n=ac.createBufferSource(),g=ac.createGain();n.buffer=b;n.playbackRate.value=faint?.62:1;g.gain.value=.55;n.connect(g).connect(out);n.start();return}
+  let h=0;for(const x of c.name)h=(h*31+x.charCodeAt(0))>>>0;const f=(260+h%420)*(faint?.6:1);tone('square',f,f*1.6,0,.16,.14);tone('square',f*1.5,f*(faint?.5:.9),.15,faint?.5:.26,.14)}
+function drawSound(){const b=$('snd'),c=el('canvas',{width:13,height:11}),g=c.getContext('2d');g.fillStyle='#23265e';
+  [[0,3,3,5],[3,2,1,7],[4,1,1,9],[5,0,1,11],...(sound?[[7,4,1,3],[9,3,1,1],[10,4,1,3],[9,7,1,1],[11,1,1,1],[12,2,1,7],[11,9,1,1]]:[[8,3,1,1],[9,4,1,1],[10,5,1,1],[11,6,1,1],[12,7,1,1],[12,3,1,1],[11,4,1,1],[9,6,1,1],[8,7,1,1]])].forEach(r=>g.fillRect(...r));
+  b.replaceChildren(c);b.setAttribute('aria-label','Sound');b.setAttribute('aria-pressed',String(sound));b.title=sound?'Sound is on':'Sound is off';$('sound').checked=sound;$('vol').value=+saved('volume')||50}
+function setSound(on){sound=on;keep('sound',on?'on':'off');if(on){wake();[784,1047].forEach((f,i)=>tone('square',f,f,i*.09,.12,.1))}else if(ac){ac.close();ac=null;cries.clear()}drawSound()}
+$('snd').onclick=()=>{setSound(!sound);toast(sound?'Sound on':'Sound off')};$('sound').onchange=e=>setSound(e.target.checked);
+$('vol').oninput=e=>{keep('volume',e.target.value);setVol()};$('vol').onchange=()=>{if(sound&&wake())thump({})};drawSound();
 
 // ---- type symbols: 11x11 pixels, 3 hex digits a row, in FX order. TYPE_ICON in card-battle.ino is the same set ----
 const SYMBOLS=('0200200700707ff3fe1fc1fc38e306202'+
@@ -380,7 +472,7 @@ function chips(c,foe){if(!hintsOn())return[];
   return[c.weakType&&c.weakVal?chip('weak',c.weakType,(c.weakMul?'\u00d7':'+')+c.weakVal,c.weakMul?c.weakVal===2?'double':c.weakVal+' times the':c.weakVal+' extra'):null,
     c.resType&&c.resVal?chip('resists',c.resType,'\u2212'+c.resVal,c.resVal+' less'):null].filter(Boolean)}
 // The result goes on the attack: 30 \u25b8 60
-function damage(a,c,foe,poor){if(!a.damage)return el('span',{className:'dmg'},'heals');
+function damage(a,c,foe,poor){if(!a.damage)return el('span',{className:'dmg'},does(a));
   const base=a.damage+['','+','\u00d7'][a.kind],n=against(foe,c.type,a.damage),changed=hintsOn()&&n!==a.damage,now=a.kind===2?n+'\u2013'+against(foe,c.type,a.damage*3):n+(a.kind===1?'+':'');
   return poor?el('span',{className:'dmg'},sym(c.type,'off'),changed?now:base):changed?el('span',{className:'dmg on'},sym(c.type,'on'),`${base} \u25b8 ${now}`):el('span',{className:'dmg'},sym(c.type),base)}
 function drawLegend(a,b){const here=[...new Set([a.type,b.type,a.weakType,a.resType,b.weakType,b.resType])].filter(t=>FX.includes(t)),row=t=>el('span',{},sym(t),' '+t);
@@ -397,7 +489,7 @@ function setHp(w,hp){const full=state[w==='o'?'opp':'me'].card.hp;$(w+'Bar').sty
 function drawBattle(){
   const{me,opp,phase}=state,on=phase!=='idle';$('noBattle').hidden=on;$('fight').hidden=!on;if(!on)return drawSlots();
   for(const[w,f]of[['o',opp],['m',me]]){$(w+'Name').textContent=f.card.name;setHp(w,f.hp);$(w+'En').textContent=pips(f.energy);$(w+'Pic').classList.toggle('gone',f.hp<=0);drawScene($(w+'Pic'),fromHex(f.card.sprite));
-    const foe=w==='o'?me:opp,s=sym(f.card.type);$(w+'Type').replaceChildren(...(s?[s]:[]));$(w+'Type').onclick=()=>toast(`${f.card.name} is a ${f.card.type} type.`);$(w+'Why').replaceChildren(...chips(f.card,foe.card))}
+    const foe=w==='o'?me:opp,s=sym(f.card.type);$(w+'Type').replaceChildren(...(s?[s]:[]));$(w+'Type').onclick=()=>toast(`${f.card.name} is a ${f.card.type} type.`);$(w+'Why').replaceChildren(...(f.hurt?[el('button',{type:'button',className:'chip on',onclick:()=>toast(`${f.card.name} loses ${f.hurt} HP every turn.`+(f.burn?' The burn may heal by itself.':''))},`${f.burn?'burned':'poisoned'} \u2212${f.hurt}`)]:[]),...chips(f.card,foe.card))}
   drawLegend(opp.card,me.card);
   if(phase==='over')$('say').textContent=state.won?`${opp.card.name} is out. You win!`:`${me.card.name} is out. ${opp.card.name} wins!`;
   else if(!busy)$('say').textContent=`What will ${me.card.name} do?`;
@@ -409,7 +501,7 @@ function drawMoves(){const{me,opp,phase}=state;$('after').hidden=phase!=='over'|
 function log(t){$('log').prepend(el('li',{},t))}
 function say(t){$('say').textContent=t;log(t)}
 function outcome(b,who,d){   // d = the card that was hit
-  if(b.charge)return who+' stores 1 extra energy.';if(b.heal)return`${who} heals ${b.heal} HP.`;if(!b.damage)return b.resist?d.name+' resists all of it!':'No effect.';
+  if(b.charge)return who+' stores 1 extra energy.';if(b.missed)return'It gets its energy, but no attack.';if(b.effect){const h=b.roll===1?'Heads! ':'';if(!b.worked)return b.roll===0?'Tails. Nothing happens.':h+'It makes no difference.';if(b.effect===2)return`${h}${who} gains ${b.amount} energy.`;if(b.effect>2)return h+d.name+[' falls asleep! It misses a turn.',' is paralysed! It misses a turn.',' is confused! It misses a turn.',' is blocked! It misses a turn.',` is poisoned! It loses ${b.amount} HP every turn.`,` is burned! It loses ${b.amount} HP every turn.`][b.effect-3];if(b.heal)return`${h}${who} heals ${b.heal} HP.`}if(!b.damage)return b.resist?d.name+' resists all of it!':'No effect.';
   const n=b.damage,sum=b.weak&&!b.resist?(d.weakMul?`${n/d.weakVal} \u00d7 ${d.weakVal} = ${n}`:`${n-d.weakVal} + ${d.weakVal} = ${n}`)+'. Super effective!':b.resist&&!b.weak?`${n+d.resVal} \u2212 ${d.resVal} = ${n}. It resists some of it.`:n+' damage.';
   return(b.roll<0?'':b.coin?(b.roll?'Heads! ':'Tails. '):`Hits ${b.roll} time${b.roll>1?'s':''}. `)+sum}
 const still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -421,22 +513,28 @@ const lunge=(c,side)=>glide(c,500,t=>Math.sin(Math.PI*t/500)*15*side);
 const act=guard(async body=>{
   if(busy)return;busy=true;drawMoves();
   try{
-    const r=await api('/api/player-attack',{...body,turn:state.turn}),{me,opp}=state,A=r.attack,B=r.counterAttack;
-    A.coin=me.card.attacks[body.attack]?.kind===1;if(B)B.coin=opp.card.attacks.find(a=>a.name===B.name)?.kind===1;
+    const r=await api('/api/player-attack',{...body,turn:state.turn}),{me,opp}=state,A=r.attack,B=r.counterAttack,C=r.extraAttack;
+    A.coin=me.card.attacks[body.attack]?.kind===1;for(const b of[B,C])if(b)b.coin=opp.card.attacks.find(a=>a.name===b.name)?.kind===1;
     // One side's move. Charging and healing play on the one doing it and carry on while the result shows.
-    const blow=async(w,f,b,energy,land)=>{const foe=w==='m'?'o':'m',self=b.charge||b.selfOnly,push=w==='m'?1:-1;
-      if(!b.charge)$(w+'En').textContent=pips(energy);
+    // Every move comes with both sides' HP and energy afterwards: b.hp and b.en are [me, opponent].
+    const blow=async(w,f,b,spent)=>{const foe=w==='m'?'o':'m',self=b.charge||b.selfOnly,push=w==='m'?1:-1;
+      const land=()=>{setHp('m',b.hp[0]);setHp('o',b.hp[1]);$('mEn').textContent=pips(b.en[0]);$('oEn').textContent=pips(b.en[1])};
+      if(b.missed){say(`${f.card.name} can't move! It misses a turn.`);await sleep(STEP.fx);return land()}
+      if(!b.charge)$(w+'En').textContent=pips(spent);
       say(b.charge?`${f.card.name} is charging.`:`${f.card.name} used ${b.name}!`);await sleep(STEP.say);
       if(!self)lunge($(w+'Pic'),push);
-      const fx=playFx($((self?w:foe)+'Fx'),fxOf(f,b),self?STEP.fx+STEP.blow:STEP.fx);await(self?sleep(STEP.fx):fx);
-      if(b.charge)$(w+'En').textContent=pips(energy);
-      if(b.damage)shake($(foe+'Pic'),push);
+      const k=fxOf(f,b),fx=playFx($((self?w:foe)+'Fx'),k,self?STEP.fx+STEP.blow:STEP.fx);fxSound(k);await(self?sleep(STEP.fx):fx);
+      if(b.damage){shake($(foe+'Pic'),push);thump(b)}
       land();say(outcome(b,f.card.name,(w==='m'?opp:me).card));await sleep(STEP.blow);await fx};
-    await blow('m',me,A,Math.max(0,me.energy+(A.charge?1:-me.card.attacks[body.attack].cost)),()=>A.heal?setHp('m',r.playerHpAfterAttack):setHp('o',Math.max(0,opp.hp-A.damage)));
-    if(B)await blow('o',opp,B,r.opponentEnergy,()=>B.damage?setHp('m',r.playerHp):setHp('o',r.opponentHp));
-    if(r.over){$(r.won?'oPic':'mPic').classList.add('gone');say(r.won?`${opp.card.name} is out. You win!`:`${me.card.name} is out. ${opp.card.name} wins!`);await sleep(900);mine=[]}
+    const cost=b=>f=>f.card.attacks.find(a=>a.name===b.name)?.cost||0;
+    await blow('m',me,A,Math.max(0,me.energy-(me.card.attacks[body.attack]?.cost||0)));
+    if(B)await blow('o',opp,B,Math.max(0,Math.min(8,opp.energy+1)-cost(B)(opp)));
+    if(C)await blow('o',opp,C,Math.max(0,Math.min(8,B.en[1]+1)-cost(C)(opp)));
+    let hp=(C||B||A).hp;
+    for(const[i,w,f]of[[1,'o',opp],[0,'m',me]])if(r.hurt[i]){hp=[...hp];hp[i]-=r.hurt[i];say(`${f.card.name} loses ${r.hurt[i]} HP to ${(f.burn||[A,B,C].some(b=>b?.effect===8&&b.worked))?'its burn':'poison'}.`);shake($(w+'Pic'),w==='o'?1:-1);thump({resist:true});setHp(w,hp[i]);await sleep(STEP.blow)}
+    if(r.over){$(r.won?'oPic':'mPic').classList.add('gone');cry((r.won?opp:me).card,true);setTimeout(()=>jingle(r.won),900);say(r.won?`${opp.card.name} is out. You win!`:`${me.card.name} is out. ${opp.card.name} wins!`);await sleep(900);mine=[]}
   }finally{busy=false;await refresh(true)}});
-$('again').onclick=guard(async()=>{$('log').replaceChildren();state=await api('/api/rematch',{});drawBattle()});
+$('again').onclick=guard(async()=>{$('log').replaceChildren();state=await api('/api/rematch',{});drawBattle();enter()});
 $('newBattle').onclick=$('quit').onclick=guard(async()=>{if(busy)return;$('log').replaceChildren();state=await api('/api/reset',{});drawBattle();showWorth()});
 $('newOpp').onclick=guard(async()=>{if(busy)return;$('log').replaceChildren();state=await api('/api/clear',{side:'opp'});drawBattle();showWorth();await choose('o')});
 
@@ -463,16 +561,19 @@ async function choose(w){
 async function use(w,body){   // body: {slot} for a saved card, or a whole card that isn't saved
   if(state?.phase==='ready'&&await ask('Leave your battle?','Choosing another card ends the one you are in.',['Leave it','yes'],['Keep fighting','no'])!=='yes')return false;
   $('log').replaceChildren();state=await api(SIDE[w].path,body);$('sheet').open&&$('sheet').close();picking=null;finding=null;go('battle');return true}
-$('fightBtn').onclick=guard(async()=>{$('log').replaceChildren();state=await api('/api/fight',{});drawBattle();scrollTo(0,0)});
+const enter=()=>{if(sound&&state.phase==='ready'){const{me,opp}=state;cry(me.card);setTimeout(()=>cry(opp.card),1100)}};
+$('fightBtn').onclick=guard(async()=>{$('log').replaceChildren();state=await api('/api/fight',{});drawBattle();scrollTo(0,0);enter()});
 
 // How even is it? Play the match many times, with both sides choosing the way the board does.
 // Same rules as opponentTurn() and strike() in card-battle.ino.
-function playTurn(a,d){a.e=Math.min(8,a.e+1);const rnd=n=>Math.floor(Math.random()*n),can=[];let best=0,later=0;
-  for(const m of a.c.attacks){if(!m.damage&&a.hp===a.c.hp)continue;if(m.cost<=a.e){can.push(m);best=Math.max(best,m.damage)}else later=Math.max(later,m.damage)}
+function playTurn(a,d){a.e=Math.min(8,a.e+1);if(a.miss===1){a.miss=2;return}a.miss=0;const rnd=n=>Math.floor(Math.random()*n),can=[];let best=0,later=0;
+  for(const m of a.c.attacks){if(!m.damage&&((m.effect||1)===1?a.hp===a.c.hp:m.effect===2?a.e>6:m.effect<7?d.miss:d.hurt>=m.amount))continue;if(m.cost<=a.e){can.push(m);best=Math.max(best,m.damage)}else later=Math.max(later,m.damage)}
   if(!can.length||(later>best&&rnd(100)<35)){a.e=Math.min(8,a.e+1);return}
-  const m=can[rnd(can.length)];a.e-=m.cost;if(!m.damage){a.hp=Math.min(a.c.hp,a.hp+Math.max(10,Math.floor(a.c.hp*Math.max(1,m.cost)/100)*10));return}
+  const m=can[rnd(can.length)];a.e-=m.cost;
+  if(!m.damage){if(m.flip&&!rnd(2))return;const e=m.effect||1;if(e===1)a.hp=Math.min(a.c.hp,a.hp+(m.amount||Math.max(10,Math.floor(a.c.hp*Math.max(1,m.cost)/100)*10)));else if(e===2)a.e=Math.min(8,a.e+m.amount);else if(e<7)d.miss=d.miss||1;else if(d.hurt<m.amount){d.hurt=m.amount;d.burn=e===8}return}
   let n=m.damage;if(m.kind===1&&rnd(2))n+=Math.max(10,Math.floor((Math.floor(n/2)+9)/10)*10);if(m.kind===2)n*=1+rnd(3);d.hp-=against(d.c,a.c.type,n)}
-function odds(x,y,games=300){let won=0;for(let g=0;g<games;g++){const a={c:x,hp:x.hp,e:0},b={c:y,hp:y.hp,e:0};for(let t=0;t<120;t++){playTurn(a,b);if(b.hp<=0){won++;break}playTurn(b,a);if(a.hp<=0)break}}return won/games}
+function ache(a){a.hp-=a.hurt;if(a.burn&&Math.random()<.5)a.hurt=a.burn=0}
+function odds(x,y,games=300){let won=0;for(let g=0;g<games;g++){const a={c:x,hp:x.hp,e:0,miss:0,hurt:0},b={c:y,hp:y.hp,e:0,miss:0,hurt:0};for(let t=0;t<120;t++){playTurn(a,b);if(b.hp<=0){won++;break}playTurn(b,a);if(a.hp<=0)break;ache(b);if(b.hp<=0){won++;break}ache(a);if(a.hp<=0)break}}return won/games}
 const even=(a,b)=>1-2*Math.abs(odds(a,b)-.5);   // 1 = perfectly even, 0 = one side always wins
 const FAIR=.66;                                  // about one win in three, or better
 function forecast(a,b){const p=odds(a,b);return p>.88?`${a.name} should win easily.`:p>.66?`${a.name} has the edge.`:p<.12?`${a.name} is a huge underdog!`:p<.34?`${a.name} is the underdog.`:'This looks like a fair fight!'}
@@ -491,23 +592,36 @@ async function randomCard(target,skip){
   const{c,full}=best,s=await makeSprite(c);c.variant='random';c.pence=await pence(variants(full)[0]).catch(()=>0);c.priceAt=c.pence?Math.floor(Date.now()/1000):0;return{...c,sprite:toHex(s)}}
 
 // ---- finding a card ----
-let lettersOn=false;
-$('letters').onclick=()=>{lettersOn=!lettersOn;for(const i of['num','tot'])$(i).inputMode=lettersOn?'text':'numeric';$('nameBox').hidden=!lettersOn;$('letters').textContent=lettersOn?'Just numbers':'Letters in the number, or no "out of"?';$(lettersOn?'nm':'num').focus()};
+let lettersOn=false,kind=null,seen=0,shown=[];
+$('letters').onclick=()=>{lettersOn=!lettersOn;for(const i of['num','tot'])$(i).inputMode=lettersOn?'text':'numeric';$('letters').textContent=lettersOn?'123':'ABC';$('letters').setAttribute('aria-pressed',String(lettersOn));$('num').focus()};
 function tile(c,img,lines,value,onclick){const pic=el('div',{className:'pic'});
   if(img)pic.append(el('img',{alt:'',loading:'lazy',onerror:()=>pic.replaceChildren(c.name),src:ART+img+'/low.webp'}));else pic.append(c.name);
   const v=el('span',{className:'val'},value);const t=el('button',{className:'tile',onclick},pic,el('b',{},c.name+' ',sym(c.type||c.types?.[0])),...lines.map(l=>el('span',{},l)),v);t.val=v;return t}
-$('find').onsubmit=e=>{e.preventDefault();guard(async()=>{
-  const num=$('num').value,tot=$('tot').value,name=$('nameBox').hidden?'':$('nm').value;
-  if(!num.trim()&&!name.trim()){$('found').textContent='Type the number from the card first.';return}
-  document.activeElement.blur();$('hits').replaceChildren();$('found').textContent='Looking...';$('go').disabled=true;
-  try{const hits=await find(num,tot,name),show=hits.slice(0,60);
-    $('found').textContent=!hits.length?`No card found for ${[name,num&&(tot?num+'/'+tot:num)].filter(Boolean).join(' ')}. Check the number, or tap the link above to add the name.`:
-      hits.length===1?'Is this it? Tap the picture.':hits.length>60?`${hits.length} matches, showing 60. Fill in more to narrow it down.`:`${hits.length} matches. Tap the right one.`;
-    const tiles=show.map(c=>{const t=tile(c,(c.image||'').replace(ART,''),[c.setName],'...',guard(()=>openFound(c,t)));return t});$('hits').append(...tiles);
-    pool(show.slice(0,24),4,async(c,i)=>{try{if(!c.category)Object.assign(c,await tcg('cards/'+c.id));tiles[i].val.textContent=money(await pence(variants(c)[0]))}catch{tiles[i].val.textContent='\u00a3 ?'}});
-    tiles.slice(24).forEach(t=>t.val.hidden=true)
-  }catch(e){$('found').textContent='';throw e}finally{$('go').disabled=false}})()};
-async function openFound(c){if(!c.category)Object.assign(c,await tcg('cards/'+c.id));showCard(toBattle(c),{variants:variants(c)})}
+// Prices and types come from the database one card at a time, so only fetch them for cards on screen
+const watcher=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;const t=e.target,c=t.card;watcher.unobserve(t);(async()=>{
+  try{await sleep(250);if(!t.isConnected)return;if(!c.category)Object.assign(c,await tcg('cards/'+c.id));t.val.textContent=money(await pence(variants(c)[0]));const m=sym(c.types?.[0]);if(m)t.querySelector('b').append(m)}catch{t.val.textContent='\u00a3 ?'}})()}),{rootMargin:'80px'});
+function addTiles(){const next=shown.slice(seen,seen+30);seen+=next.length;$('more').hidden=seen>=shown.length;
+  $('hits').append(...next.map(({k,setKey,...c})=>{const t=tile(c,c.image.replace(ART,''),[c.setName,`${tidy(c.localId)}/${c.size}`],'...',guard(()=>openFound(c)));t.card=c;watcher.observe(t);return t}))}
+$('more').onclick=addTiles;
+let look=0;const lookUp=guard(async(keep)=>{const me=++look,text=$('nm').value,num=$('num').value,tot=$('tot').value;
+  const clear=m=>{$('found').textContent=m;$('kinds').replaceChildren();$('hits').replaceChildren();$('inSet').hidden=$('more').hidden=true};
+  if(plain(text).length<2&&!num.trim()&&!/\d/.test(text)){kind=null;return clear('')}
+  if(!keep)kind=null;
+  if(!listP&&!localStorage.cardList)clear('Getting the list of every card. This is only slow the first time...');
+  let l;try{l=await cardList()}catch(e){if(me===look)clear('');throw e}if(me!==look)return;
+  const{hits,near}=search(l,text,num,tot);
+  if(!hits.length)return clear(`No card found for ${[text.trim(),num&&(tot?num+'/'+tot:num)].filter(Boolean).join(' ')}. Check the spelling${num?' and the number':''}.`);
+  const by=new Map();for(const c of hits)(by.get(c.name)||by.set(c.name,[]).get(c.name)).push(c);
+  if(kind&&!by.has(kind))kind=null;
+  const some=kind?by.get(kind):hits,inSets=[...new Set(some.map(c=>c.setName))],set=keep&&inSets.includes($('inSet').value)?$('inSet').value:'';shown=set?some.filter(c=>c.setName===set):some;
+  $('found').textContent=near?'No exact match. Did you mean one of these?':shown.length===1?'Is this it? Tap the picture.':`${shown.length} cards. Tap yours.`;
+  $('kinds').replaceChildren(...by.size>1&&hits.length>6?[...by].map(([n,c],i)=>[n,c,i]).sort((a,b)=>(b[0]===kind)-(a[0]===kind)||!b[2]-!a[2]||b[1].length-a[1].length).slice(0,20).map(([n,c])=>el('button',{type:'button','aria-pressed':String(n===kind),onclick:()=>{kind=kind===n?null:n;$('inSet').value='';lookUp(true)}},`${n} (${c.length})`)):[]);
+  $('inSet').hidden=some.length<7||inSets.length<2;$('inSet').replaceChildren(el('option',{value:''},'Any set'),...inSets.map(n=>el('option',{value:n},n)));$('inSet').value=set;
+  $('hits').replaceChildren();seen=0;addTiles()});
+let lookT;for(const i of['nm','num','tot'])$(i).oninput=()=>{clearTimeout(lookT);lookT=setTimeout(lookUp,180)};
+$('inSet').onchange=()=>lookUp(true);
+$('find').onsubmit=e=>{e.preventDefault();document.activeElement.blur();clearTimeout(lookT);lookUp()};
+async function openFound(c){if(!c.category){const f=await tcg('cards/'+c.id);if(!f)throw new Error('The card database has no details for that one.');Object.assign(c,f)}showCard(toBattle(c),{variants:variants(c)})}
 
 // What a card can be used for, best first, given what is already chosen
 function useAs(){const m=state?.me?.card.name,o=state?.opp?.card.name;
@@ -523,7 +637,6 @@ function showCard(c,{variants:vs,slot}={}){
   ready.catch(e=>toast(e.message));
   const save=async()=>{await ready;if(slot!=null)return slot;const r=await api('/api/cards',{...c,sprite:toHex(sprite)});mine=[];if(state){state.count=r.count;state.totalPence=r.totalPence}showWorth();return r.slot};
   const run=f=>guard(async e=>{const b=e.currentTarget;b.disabled=true;try{await f()}finally{b.disabled=false}});
-  const dmg=a=>a.damage?a.damage+['','+','\u00d7'][a.kind]:'heals';
   const li=(a,b)=>el('li',{},el('span',{},...[].concat(a).filter(Boolean)),el('span',{},...[].concat(b).filter(Boolean)));
   d.replaceChildren(el('div',{className:'sheet'},
     el('div',{className:'top'},el('h2',{},c.name),el('div',{className:'price'},when,val)),
@@ -531,7 +644,7 @@ function showCard(c,{variants:vs,slot}={}){
       el('div',{},...(fights(c)?[el('div',{className:'oled'},oled),el('p',{className:'cap'},'On the little screen')]:[]),
         el('p',{className:'cap'},`${c.set} ${c.number}`),slot!=null?el('p',{className:'cap'},c.variant+(fights(c)?`. Won ${c.wins}, lost ${c.losses}.`:'')):null)),
     vs&&vs.length>1?el('div',{style:'margin-top:10px'},el('label',{htmlFor:'ver'},'Which version is it?'),el('select',{id:'ver',onchange:guard(e=>{v=vs[e.target.value];ready=Promise.all([ready,pick()]);return ready})},...vs.map((x,i)=>el('option',{value:i},x.label)))):null,
-    el('ul',{className:'facts'},c.hp?li('HP',[c.hp+' ',sym(c.type),' '+c.type]):li('This card can\'t fight, but you can keep it in your collection.',''),...c.attacks.map(a=>li(`${a.name} ${'\u25cf'.repeat(a.cost)}`,dmg(a))),c.weakType?li(['Weak to ',sym(c.weakType),' '+c.weakType],(c.weakMul?'\u00d7':'+')+c.weakVal):null,c.resType?li(['Resists ',sym(c.resType),' '+c.resType],'-'+c.resVal):null),
+    el('ul',{className:'facts'},c.hp?li('HP',[c.hp+' ',sym(c.type),' '+c.type]):li('This card can\'t fight, but you can keep it in your collection.',''),...c.attacks.map(a=>li(`${a.name} ${'\u25cf'.repeat(a.cost)}`,does(a))),c.weakType?li(['Weak to ',sym(c.weakType),' '+c.weakType],(c.weakMul?'\u00d7':'+')+c.weakVal):null,c.resType?li(['Resists ',sym(c.resType),' '+c.resType],'-'+c.resVal):null),
     el('div',{className:'stack'},
       ...(fights(c)?useAs().map(([label,w],i)=>el('button',{className:'btn'+(i?' alt':''),onclick:run(async()=>use(w,w==='m'||slot!=null?{slot:await save()}:(await ready,{...c,sprite:toHex(sprite)})))},label)):[]),
       slot==null?el('button',{className:'btn alt',onclick:run(async()=>{slot=await save();if(picking)return toast(c.name+' is in your cards now.');d.close();go(addFrom);toast(c.name+' added to your cards.')})},picking==='o'?'Add it to my cards too':'Add to my cards'):
@@ -543,9 +656,13 @@ function showCard(c,{variants:vs,slot}={}){
 async function loadCards(force){
   if(mine.length&&!force&&state&&mine.length===state.count)return drawCards();
   $('cardsMsg').textContent='Loading...';const all=[];for(let from=0;from>=0;){const r=await api(`/api/cards?from=${from}&n=25`);all.push(...r.cards);from=r.next}
-  mine=all;if(state){state.count=all.length;state.totalPence=all.reduce((s,c)=>s+c.pence,0)}showWorth();drawCards()}
-function drawCards(){const f=$('filter').value.trim().toLowerCase(),by={new:(a,b)=>b.slot-a.slot,val:(a,b)=>b.pence-a.pence,name:(a,b)=>a.name.localeCompare(b.name),win:(a,b)=>b.wins-a.wins}[$('sort').value];
-  const list=mine.filter(c=>c.name.toLowerCase().includes(f)).sort(by);$('cardTools').hidden=!mine.length;
+  mine=all;if(state){state.count=all.length;state.totalPence=all.reduce((s,c)=>s+c.pence,0)}showWorth();drawCards();freshen()}
+// Cards saved before 0.8.0 only know "no damage". Look up what those attacks really do, once.
+let freshening=false;async function freshen(){const old=mine.filter(c=>c.attacks.some(a=>!a.damage&&!a.effect));if(freshening||!old.length)return;freshening=true;
+  for(const c of old)try{const f=await tcg('cards/'+c.id);if(!f)continue;const{attacks}=toBattle(f),{cards:[now]}=await api(`/api/cards?from=${c.slot}&n=1&sprites=1`);if(now?.id!==c.id)continue;await api('/api/cards',{...now,attacks});c.attacks=attacks}catch(e){console.warn('Not updated',c.name,e)}
+  freshening=false}
+function drawCards(){const f=squash($('filter').value),by={new:(a,b)=>b.slot-a.slot,val:(a,b)=>b.pence-a.pence,name:(a,b)=>a.name.localeCompare(b.name),win:(a,b)=>b.wins-a.wins}[$('sort').value];
+  const list=mine.filter(c=>squash(c.name).includes(f)).sort(by);$('cardTools').hidden=!mine.length;
   $('cardsMsg').textContent=!mine.length?'No cards yet. Add your first one.':f&&!list.length?'No cards with that name.':`${list.length} card${list.length===1?'':'s'}`;
   $('mine').replaceChildren(...list.map(c=>tile(c,c.img,[c.number,c.wins||c.losses?`Won ${c.wins}, lost ${c.losses}`:''].filter(Boolean),money(c.pence),()=>showCard(c,{slot:c.slot}))))}
 $('filter').oninput=$('sort').onchange=drawCards;
@@ -576,6 +693,11 @@ $('reprice').onclick=guard(async()=>{await refresh();await loadCards(true);if(!m
 const ping=()=>{if(!document.hidden)fetch('/api/ping',{cache:'no-store'}).catch(()=>{})};setInterval(ping,10000);
 document.addEventListener('visibilitychange',()=>{ping();if(!document.hidden&&!busy&&tab==='battle')guard(refresh)()});
 go('battle');
-document.head.append(el('link',{rel:'stylesheet',href:'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap'}));
+setTimeout(()=>{try{if(!localStorage.cardList)cardList().catch(()=>{})}catch{}},4000);   // have the card list ready before it's needed
+// The pixel lettering comes from Google. Keep a copy, so next time it's there from the start (see the top of the page)
+if(!saved('fonts')){const href='https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap';document.head.append(el('link',{rel:'stylesheet',href}));
+  setTimeout(async()=>{try{const css=await(await fetch(href)).text(),faces=css.match(/@font-face\s*{[^}]*}/g).filter(f=>/U\+0000-00FF/i.test(f));
+    const own=await Promise.all(faces.map(async f=>{const url=f.match(/url\(([^)]+)\)/)[1],b=await(await fetch(url)).blob();return f.replace(url,await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)}))}));
+    if(own.length===2)keep('fonts',own.join('\n'))}catch(e){console.warn('Lettering not kept',e)}},2500)}
 </script></body></html>
 )=====";

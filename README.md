@@ -53,7 +53,9 @@ opponents you find online, aren't added to your cards.
 - You both gain 1 energy a turn. Attacks spend the energy printed on the card.
 - **Charge** skips your attack for 1 extra energy.
 - `30+` attacks flip a coin for a bonus. `20×` attacks hit 1 to 3 times.
-- Attacks with no damage on the card heal instead.
+- Attacks with no damage number do what the card says: heal, gain energy, make the other side miss a turn
+  (asleep, paralysed, confused or blocked), or hurt it every turn (poison and burns). If that needs a deck or a
+  bench, the Pokemon gains a little energy instead.
 - Weakness and resistance work as printed. On the phone, **weak** and **resists** turn black when they count in
   this battle, and an attack shows its real damage, like `30 ▸ 60`. You can hide this under **More**.
 - Each card type has its own attack effect, on the little screen and on the phone.

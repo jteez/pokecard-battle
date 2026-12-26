@@ -200,10 +200,10 @@ let toastT;function toast(m){$('toast').textContent=m;$('toast').hidden=false;cl
 const guard=f=>async(...a)=>{try{return await f(...a)}catch(e){console.error(e);toast(e.message||String(e))}};
 async function pool(list,n,f){const out=[];let i=0;await Promise.all(Array.from({length:Math.min(n,list.length)},async()=>{while(i<list.length){const k=i++;out[k]=await f(list[k],k)}}));return out}
 async function api(path,body){
-  // Try again if a reply goes missing. Never for an attack: it may have landed.
-  let r;for(let go=path==='/api/player-attack'?1:3;go--;){try{r=await fetch(path,{signal:AbortSignal.timeout(7000),cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});break}
-    catch{if(!go)throw new Error("Lost touch with the board. Check it has power and this phone is on the same Wi-Fi, then try again.");toast('Looking for the board...');await sleep(1500)}}
-  let j;try{j=await r.json()}catch{throw new Error("The board's reply didn't make sense. Try again.")}
+  // Poor Wi-Fi loses replies, so ask again quietly. Safe for every request: moves are numbered.
+  let r,j,tries=0;for(;;){try{r=await fetch(path,{signal:AbortSignal.timeout(10000),cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});j=await r.json();break}
+    catch{if(++tries>=5)throw new Error("Lost touch with the board. Check it has power and this phone is on the same Wi-Fi, then try again.");if(tries===3)toast('Slow Wi-Fi. Still trying...');await sleep(250*tries)}}
+  if(tries&&r.status===404&&path.endsWith('/delete'))return{};   // the first go worked, only its reply was lost
   if(!r.ok||j.error)throw new Error(j.error||'The board said '+r.status);return j}
 function ask(title,text,...buttons){return new Promise(done=>{const d=$('ask');d.replaceChildren(el('div',{className:'sheet'},el('h2',{},title),el('p',{},text),el('div',{className:'stack'},...buttons.map(([label,value],i)=>el('button',{className:'btn'+(i?' alt':''),onclick:()=>{d.close(value)}},label)))));d.returnValue='';d.onclose=()=>done(d.returnValue);d.showModal()})}
 
@@ -387,7 +387,10 @@ function drawLegend(a,b){const here=[...new Set([a.type,b.type,a.weakType,a.resT
     el('h3',{},'All the types'),...FX.map(row))}
 
 // ---- battle ----
-async function refresh(){state=await api('/api/state');drawBattle();showWorth()}
+// After a move only the numbers change, so ask without the pictures and keep the ones we have
+async function refresh(lite){const old=state;state=await api('/api/state'+(lite?'?lite=1':''));
+  if(lite)for(const k of['me','opp']){const n=state[k]?.card,o=old?.[k]?.card;if(!n)continue;if(o?.sprite&&o.id===n.id&&o.variant===n.variant)n.sprite=o.sprite;else return refresh()}
+  drawBattle();showWorth()}
 const pips=n=>n?'\u25cf'.repeat(n):'no energy';
 function setHp(w,hp){const full=state[w==='o'?'opp':'me'].card.hp;$(w+'Bar').style.width=100*hp/full+'%';$(w+'Hp').textContent=`${hp}/${full}`}
 function drawBattle(){
@@ -417,7 +420,7 @@ const lunge=(c,side)=>glide(c,500,t=>Math.sin(Math.PI*t/500)*15*side);
 const act=guard(async body=>{
   if(busy)return;busy=true;drawMoves();
   try{
-    const r=await api('/api/player-attack',body),{me,opp}=state,A=r.attack,B=r.counterAttack;
+    const r=await api('/api/player-attack',{...body,turn:state.turn}),{me,opp}=state,A=r.attack,B=r.counterAttack;
     A.coin=me.card.attacks[body.attack]?.kind===1;if(B)B.coin=opp.card.attacks.find(a=>a.name===B.name)?.kind===1;
     // One side's move. Charging and healing play on the one doing it and carry on while the result shows.
     const blow=async(w,f,b,energy,land)=>{const foe=w==='m'?'o':'m',self=b.charge||b.selfOnly,push=w==='m'?1:-1;
@@ -431,7 +434,7 @@ const act=guard(async body=>{
     await blow('m',me,A,Math.max(0,me.energy+(A.charge?1:-me.card.attacks[body.attack].cost)),()=>A.heal?setHp('m',r.playerHpAfterAttack):setHp('o',Math.max(0,opp.hp-A.damage)));
     if(B)await blow('o',opp,B,r.opponentEnergy,()=>B.damage?setHp('m',r.playerHp):setHp('o',r.opponentHp));
     if(r.over){$(r.won?'oPic':'mPic').classList.add('gone');say(r.won?`${opp.card.name} is out. You win!`:`${me.card.name} is out. ${opp.card.name} wins!`);await sleep(900);mine=[]}
-  }finally{busy=false;await refresh()}});
+  }finally{busy=false;await refresh(true)}});
 $('again').onclick=guard(async()=>{$('log').replaceChildren();state=await api('/api/rematch',{});drawBattle()});
 $('newBattle').onclick=$('quit').onclick=guard(async()=>{if(busy)return;$('log').replaceChildren();state=await api('/api/reset',{});drawBattle();showWorth()});
 $('newOpp').onclick=guard(async()=>{if(busy)return;$('log').replaceChildren();state=await api('/api/clear',{side:'opp'});drawBattle();showWorth();await choose('o')});

@@ -2,6 +2,7 @@
 //   node tools/mock-board.js        then open http://localhost:8788
 // It serves the page straight out of page.h and copies the rules and API in card-battle.ino.
 // Cards are kept in memory only.
+//   FLAKY=0.3 node tools/mock-board.js   cuts 3 replies in 10 short, like poor Wi-Fi
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = 8788, PAGE = path.join(__dirname, '..', 'page.h');
 const HEAL = 3, MAX_ENERGY = 8;
@@ -28,7 +29,7 @@ const start = () => {
   if (me) { me.hp = me.card.hp; me.energy = 1; }
   if (opp) { opp.hp = opp.card.hp; opp.energy = 0; }
 };
-const fight = () => { if (!me || !opp) fail(409, 'Pick both cards first'); start(); phase = 'ready'; return state(); };
+const fight = () => { if (!me || !opp) fail(409, 'Pick both cards first'); start(); phase = 'ready'; lastReply = null; return state(); };
 const charge = a => { a.energy = Math.min(a.energy + 1, MAX_ENERGY); return { charge: true, name: '', damage: 0, heal: 0, roll: -1, weak: false, resist: false, selfOnly: false }; };
 function strike(a, d, i) {
   const m = a.card.attacks[i], b = { charge: false, name: m.name, damage: 0, heal: 0, roll: -1, weak: false, resist: false, selfOnly: m.kind === HEAL };
@@ -55,7 +56,9 @@ function boardTurn() {
   });
   return !can.length || (later > best && rnd(100) < 35) ? charge(opp) : strike(opp, me, can[rnd(can.length)]);
 }
-const state = () => ({ phase, won, ...totals(), max: 1600, fw: 'mock', storage: true, heap: 0, uptime: 60, started: 'Pretend', signal: -50, wifiDrops: 0, mv: 3300, mvMin: 3300, slowest: 0, opp, me });
+let turn = 0, lastReply = null;
+const bare = f => f && { ...f, card: { ...f.card, sprite: undefined } };
+const state = (_, q) => ({ turn, phase, won, ...totals(), max: 1600, fw: 'mock', storage: true, heap: 0, uptime: 60, started: 'Pretend', signal: -50, wifiDrops: 0, mv: 3300, mvMin: 3300, slowest: 0, ...(q && q.get('lite') === '1' ? { opp: bare(opp), me: bare(me) } : { opp, me }) });
 
 const routes = {
   'GET /api/state': state,
@@ -81,6 +84,7 @@ const routes = {
   'POST /api/rematch': fight,
   'POST /api/reset': () => { me = opp = null; phase = 'idle'; return state(); },
   'POST /api/player-attack': j => {
+    if (Number.isInteger(j.turn)) { if (j.turn + 1 === turn && lastReply) return lastReply; if (j.turn !== turn) fail(409, 'That move is out of date'); }
     if (phase !== 'ready') fail(409, phase === 'over' ? 'The battle is over' : 'Pick both cards first');
     const m = me.card.attacks[j.attack];
     if (!j.charge) { if (!m) fail(400, 'No such attack'); if (m.cost > me.energy) fail(409, 'Not enough energy for that attack'); }
@@ -92,7 +96,7 @@ const routes = {
       const a = slots[findSlot(me.card)], b = slots[findSlot(opp.card)];
       if (a) won ? a.wins++ : a.losses++; if (b) won ? b.losses++ : b.wins++;
     }
-    return { opponentHp: opp.hp, playerHp: me.hp, playerHpAfterAttack: after, playerEnergy: me.energy, opponentEnergy: opp.energy, defeated: !opp.hp, over: phase === 'over', won: phase === 'over' && won, attack, counterAttack };
+    turn++; return lastReply = { opponentHp: opp.hp, playerHp: me.hp, playerHpAfterAttack: after, playerEnergy: me.energy, opponentEnergy: opp.energy, defeated: !opp.hp, over: phase === 'over', won: phase === 'over' && won, attack, counterAttack };
   },
 };
 function set(j, put) {
@@ -104,7 +108,7 @@ function set(j, put) {
 
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'); let body = '';
-  const send = (code, type, out) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(out); };
+  const send = (code, type, out) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(out) }); if (type.includes('json') && Math.random() < (+process.env.FLAKY || 0)) { res.write(Buffer.from(out).subarray(0, 40)); return setTimeout(() => res.destroy(), 60); } res.end(out); };
   req.on('data', d => body += d).on('end', () => {
     if (u.pathname === '/') return send(200, 'text/html; charset=utf-8', page());
     const f = routes[req.method + ' ' + u.pathname];

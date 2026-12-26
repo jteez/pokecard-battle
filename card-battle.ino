@@ -30,7 +30,7 @@
 #include <ArduinoJson.h>
 #include "page.h"
 
-#define FW_VERSION "0.7.2"
+#define FW_VERSION "0.7.3"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -47,6 +47,7 @@ const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define SAVE_RETRY_FOR_MS 120000
 
 #define RESULT_MS         60000   // how long "You win" stays before the ready screen comes back
+#define SEND_PATIENCE_MS  8000    // how long to wait on a poor Wi-Fi link before giving up on a reply
 #define PHONE_GONE_MS     30000   // no word from the phone page for this long -> back to the connect screen
 
 // --- Battle ---
@@ -158,6 +159,8 @@ DNSServer dnsServer;
 Fighter me, opp;
 Card work;                       // scratch record for loading and saving
 Phase phase = PH_IDLE;
+uint32_t turnNo = 0;             // the move the board expects next. Lets a phone safely ask again
+String lastReply;                // the reply to the move before it
 uint8_t oledAddr = 0x3C;
 bool iWon = false;
 
@@ -981,6 +984,14 @@ void drawScreen() {
   display.display();
 }
 
+void drawIfDue() {
+  static unsigned long last = 0;
+  bool lively = sceneCount || phase == PH_OVER || (phase == PH_IDLE && phoneHere());
+  if (millis() - last < (lively ? 33u : 200u)) return;
+  last = millis();
+  drawScreen();
+}
+
 // ---------------------------------------------------------------------------------------------
 // Wi-Fi: station first, setup hotspot as the fallback
 // ---------------------------------------------------------------------------------------------
@@ -1164,9 +1175,45 @@ void serialTick() {
 // ---------------------------------------------------------------------------------------------
 // Web: game API
 // ---------------------------------------------------------------------------------------------
+// Send all of a reply, however slow the link. The web server's own send() gives up after a second
+// without an answer from the phone, which on busy Wi-Fi cut replies short. Keeps drawing meanwhile.
+bool sendAll(const char* data, size_t len) {
+  WiFiClient client = server.client();
+  unsigned long quiet = millis();
+  char chunk[256];
+  for (size_t done = 0; done < len;) {
+    size_t n = min(min(len - done, sizeof(chunk)), (size_t)client.availableForWrite());
+    if (n) {
+      memcpy_P(chunk, data + done, n);              // works for flash and memory alike
+      n = client.write((const uint8_t*)chunk, n);
+    }
+    if (n) { done += n; quiet = millis(); continue; }
+    if (!client.connected() || millis() - quiet > SEND_PATIENCE_MS) {
+      Serial.printf("Reply cut short: %u of %u bytes\n", done, len);
+      return false;
+    }
+    drawIfDue();
+    delay(1);
+  }
+  return true;
+}
+
+void sendReply(int code, const char* type, const char* data, size_t len) {
+  server.setContentLength(len);
+  server.send(code, type, "");                      // just the headers
+  sendAll(data, len);
+}
+
 void sendJson(int code, const String& j) {
   server.sendHeader("Cache-Control", "no-store");
-  server.send(code, "application/json", j);
+  sendReply(code, "application/json", j.c_str(), j.length());
+}
+
+// One piece of a reply whose length isn't known in advance
+void sendPiece(const String& s) {
+  char size[8];
+  snprintf(size, sizeof(size), "%x\r\n", s.length());
+  sendAll(size, strlen(size)) && sendAll(s.c_str(), s.length()) && sendAll("\r\n", 2);
 }
 
 void sendError(int code, const String& msg) { sendJson(code, "{\"error\":\"" + jsonEsc(msg.c_str()) + "\"}"); }
@@ -1177,14 +1224,18 @@ bool readBody(JsonDocument& doc) {
   return false;
 }
 
-String fighterJson(const Fighter& f) {
+String fighterJson(const Fighter& f, bool withSprite) {
   if (!f.in) return "null";
-  return "{\"hp\":" + String(f.hp) + ",\"energy\":" + String(f.energy) + ",\"card\":" + cardJson(f.c, -1, true) + "}";
+  return "{\"hp\":" + String(f.hp) + ",\"energy\":" + String(f.energy) + ",\"card\":" + cardJson(f.c, -1, withSprite) + "}";
 }
 
+// GET /api/state?lite=1 leaves the sprites out, for a phone that already has them
 void handleState() {
+  bool sprites = server.arg("lite") != "1";
   const rst_info* start = ESP.getResetInfoPtr();
-  String j = "{\"phase\":\"";
+  String j;
+  j.reserve(sprites ? 3800 : 1800);
+  j += "{\"turn\":" + String(turnNo) + ",\"phase\":\"";
   j += phase == PH_READY ? "ready" : phase == PH_OVER ? "over" : "idle";
   j += "\",\"won\":" + String(iWon ? "true" : "false");
   j += ",\"count\":" + String(cardCount) + ",\"max\":" + String(MAX_CARDS) + ",\"totalPence\":" + String(totalPence);
@@ -1192,8 +1243,8 @@ void handleState() {
   j += ",\"uptime\":" + String(millis() / 1000) + ",\"started\":\"" + ESP.getResetReason() + "\",\"startCode\":" + String(start->reason);
   j += ",\"signal\":" + String(WiFi.RSSI()) + ",\"wifiDrops\":" + String(wifiDrops) + ",\"mv\":" + String(ESP.getVcc());
   j += ",\"mvMin\":" + String(vccMin) + ",\"slowest\":" + String(slowestLoop);
-  j += ",\"opp\":" + fighterJson(opp);
-  j += ",\"me\":" + fighterJson(me) + "}";
+  j += ",\"opp\":" + fighterJson(opp, sprites);
+  j += ",\"me\":" + fighterJson(me, sprites) + "}";
   sendJson(200, j);
 }
 
@@ -1232,6 +1283,7 @@ void handleClear() {
 void startFight(const char* line) {
   freshCards();
   phase = PH_READY;
+  lastReply = "";
   clearScenes();
   addScene(SC_ENTER, MS_ENTER, 0, 0, "Go!", oledText(me.c.name));
   scenes[sceneCount - 1].mine = true;
@@ -1290,6 +1342,13 @@ String blowJson(const Blow& b) {
 void handleAttack() {
   JsonDocument doc;
   if (!readBody(doc)) return;
+  // Each move is numbered. If a reply went missing the phone sends the same number again, and gets
+  // the same reply instead of playing the move twice.
+  if (doc["turn"].is<uint32_t>()) {
+    uint32_t t = doc["turn"];
+    if (t + 1 == turnNo && lastReply.length()) { sendJson(200, lastReply); return; }
+    if (t != turnNo) { sendError(409, "That move is out of date"); return; }
+  }
   if (phase != PH_READY) { sendError(409, phase == PH_OVER ? "The battle is over" : "Pick both cards first"); return; }
   int i = doc["attack"] | -1;
   bool wantCharge = doc["charge"] | false;
@@ -1327,6 +1386,8 @@ void handleAttack() {
   j += ",\"defeated\":" + String(opp.hp <= 0 ? "true" : "false") + ",\"over\":" + String(phase == PH_OVER ? "true" : "false");
   j += ",\"won\":" + String(phase == PH_OVER && iWon ? "true" : "false");
   j += ",\"attack\":" + blowJson(mine) + ",\"counterAttack\":" + (countered ? blowJson(theirs) : String("null")) + "}";
+  turnNo++;
+  lastReply = j;
   sendJson(200, j);
   if (phase == PH_OVER) recordResult();   // after replying: writing to flash takes a moment
 }
@@ -1353,17 +1414,17 @@ void handleListCards() {
   server.sendHeader("Cache-Control", "no-store");
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");
-  server.sendContent("{\"cards\":[");
+  sendPiece("{\"cards\":[");
   int sent = 0, s = from;
   for (; s < MAX_CARDS && sent < n; s++) {
     if (!slotKey[s] || !readSlot(s, work)) continue;
-    server.sendContent((sent ? "," : "") + cardJson(work, s, sprites));
+    sendPiece((sent ? "," : "") + cardJson(work, s, sprites));
     sent++;
     yield();
   }
   int next = -1;
   for (; s < MAX_CARDS; s++) if (slotKey[s]) { next = s; break; }
-  server.sendContent("],\"next\":" + String(next) + "}");
+  sendPiece("],\"next\":" + String(next) + "}");
   server.sendContent("");
 }
 
@@ -1416,7 +1477,7 @@ void handleClearCards() {
 void handleRoot() {
   if (onHotspot()) { sendSetupPage(); return; }   // no internet on the hotspot, so no game there
   server.sendHeader("Cache-Control", "no-cache");
-  server.send_P(200, "text/html", PAGE_HTML);
+  sendReply(200, "text/html", PAGE_HTML, strlen_P(PAGE_HTML));
 }
 
 void handleNotFound() {
@@ -1548,10 +1609,9 @@ void loop() {
   serialTick();
 
   unsigned long now = millis();
-  static unsigned long lastWifi = 0, lastDraw = 0, lastBeat = 0, loops = 0, worst = 0;
+  static unsigned long lastWifi = 0, lastBeat = 0, loops = 0, worst = 0;
   if (now - lastWifi >= 1000) { lastWifi = now; wifiTick(); }
-  bool lively = sceneCount || phase == PH_OVER || (phase == PH_IDLE && phoneHere());
-  if (now - lastDraw >= (lively ? 33u : 200u)) { lastDraw = now; drawScreen(); }
+  drawIfDue();
 
   // A line every 10 s while the hotspot is up, to show the board is keeping up
   static unsigned long lastVcc = 0;

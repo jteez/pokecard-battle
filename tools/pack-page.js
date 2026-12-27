@@ -1,3 +1,5 @@
+// Copyright (C) 2026 James Thomsit
+// SPDX-License-Identifier: GPL-3.0-only
 // Squashes page.h into page_gz.h, so the phone page loads about 2.5 times faster.
 //   node tools/pack-page.js           after changing page.h
 //   node tools/pack-page.js --check   says whether page_gz.h is up to date

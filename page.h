@@ -193,7 +193,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
  <h2 style="margin-top:20px">Prices</h2><p>Prices are Cardmarket's typical selling price, turned into pounds. Condition and grading can change the value a lot.</p>
  <button class="btn alt" id="reprice">Update all prices</button>
  <h2 style="margin-top:20px">Battle</h2><label class="tick"><input type="checkbox" id="hints">Show weak, resists and real damage</label>
- <label for="pool" style="margin-top:10px">Random cards come from</label><select id="pool"><option value="mine">My cards</option><option value="all">Every card there is</option></select>
+ <label for="pool" style="margin-top:10px">Random cards come from</label><select id="pool"><option value="all">Every card there is</option><option value="mine">My cards</option></select>
  <h2 style="margin-top:20px">Sound</h2><label class="tick"><input type="checkbox" id="sound">Sound effects</label>
  <label for="vol" style="margin-top:10px">Volume</label><input type="range" id="vol" min="5" max="100" step="5">
  <h2 style="margin-top:20px">Board</h2><p id="info"></p><a href="/setup" style="color:inherit">Change Wi-Fi</a>
@@ -499,7 +499,8 @@ function sym(type,tone){const s=SYMBOLS[FX.indexOf(type)];if(!s)return null;
 
 // ---- match-ups ----
 const hintsOn=()=>{try{return localStorage.hints!=='off'}catch{return true}};
-const poolMine=()=>{try{return localStorage.pool!=='all'}catch{return true}};
+// Every card unless you've chosen your own: someone with one card still gets a good fight
+const poolMine=()=>{try{return localStorage.pool==='mine'}catch{return false}};
 $('pool').value=poolMine()?'mine':'all';$('pool').onchange=e=>{try{localStorage.pool=e.target.value}catch{}};
 $('hints').checked=hintsOn();$('hints').onchange=e=>{try{localStorage.hints=e.target.checked?'on':'off'}catch{}};
 // What n damage becomes against this card. Same order as strike() on the board.
@@ -602,7 +603,7 @@ function drawSlots(){
   $('needs').textContent=!me&&!opp?'Choose a card for each side.':!me?'Now choose your card.':!opp?"Now choose your rival's card.":hintsOn()?forecast(me.card,opp.card):''}
 async function choose(w){
   const S=SIDE[w],other=state[SIDE[w==='m'?'o':'m'].key],mineOnly=poolMine();
-  const how=await ask(S.title,mineOnly?'Random picks from your own cards. To use every card there is, change it under More.':'Random picks from every Pok\u00e9mon card there is, and doesn\'t add it to yours.',['From my cards','deck'],
+  const how=await ask(S.title,mineOnly?'Random picks from your own cards. To use every card there is, change it under More.':'Random picks from every Pok\u00e9mon card there is, and doesn\'t add it to yours. To use only your own cards, change it under More.',['From my cards','deck'],
     ...(other?[[`Random: a fair fight for ${other.card.name}`,'fair']]:[]),['Random: surprise me','any'],[w==='o'?'Find a rival online':'Add a new card','add'],['Cancel','']);
   if(how==='deck'||how==='add'){picking=w;go(how==='deck'?'cards':'add')}
   else if(how){finding=w;drawSlots();let got;try{got=await randomCard(how==='fair'?other.card:null,other?.card.id,w==='o');if(typeof got!=='string')await use(w,got)}finally{finding=null;if(tab==='battle')await refresh()}

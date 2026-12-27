@@ -95,7 +95,8 @@ The first battle was won that evening. The name was the cousin's idea.
   issue and say so
 - **It isn't the full card game.** There's no deck or bench, so attacks that need one give a little energy instead
 - **Your phone needs the internet** to look up new cards and prices. Battles between saved cards work without it
-- **Anyone on your Wi-Fi can play with it,** or change your cards. Pairing it with one phone is on the list
+- **Anyone on your Wi-Fi can play with your ESP,** change your cards, etc. Pairing it with one phone, and locking it, is
+  on the to-do list
 
 ## Read more
 

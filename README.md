@@ -47,10 +47,11 @@ a USB cable that carries data, and the free [Arduino IDE](https://www.arduino.cc
 **Check it says ESP8266, not ESP32.** Shops sell both with the same kind of screen, and the game doesn't run on an ESP32
 yet. [What the names mean](docs/setup.md#which-board)
 
-1. Download this project into a folder called `pokecard-battle`, and open `pokecard-battle.ino`
+1. Download this project into a folder called `pokecard-battle`, and open `pokecard-battle.ino` in the
+   Arduino IDE
 2. Add ESP8266 support and three libraries, choose your board, and upload
-3. Scan the code on the little screen to put it on your Wi-Fi
-4. Scan again to play
+3. Scan the code on the little screen with your phone, then enter your home Wi-Fi name and password
+4. Once your phone is back on the same Wi-Fi, scan the new code and start fighting
 
 **[Full instructions, step by step](docs/setup.md)**
 

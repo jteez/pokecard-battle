@@ -6,7 +6,7 @@ Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-
 retro two-colour screen. Look up any of 21,000 cards on your phone, fight with sound and animation on both screens, and
 see what your collection is worth. **No app, no account, no paywall.**
 
-![Real cards on the table, the same cards on the phone, and one of them on the little screen](docs/pictures/halo-to-come.svg)
+![The board close up. Its little yellow and blue screen says: A challenger appears! Phone found! Pick a card to start](docs/pictures/challenger.jpg)
 
 <p align="center">
 <img src="docs/pictures/pick-a-card.jpg" width="180" alt="A phone showing a collection of cards and their prices. Above it, the little screen shows Gengar and says: Now pick your card to fight me!">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="docs/pictures/one-attack.webp" width="180" alt="A battle playing on both screens. Gengar attacks, then Charizard knocks it out in a burst of flames.">
@@ -26,8 +26,6 @@ ESP board.** It all runs on a Wi-Fi enabled processor smaller than a stamp, whic
 controls how your rival fights back.
 
 ## What you get
-
-<p align="center"><img src="docs/pictures/close-up.jpg" width="300" alt="The board close up. Its little yellow and blue screen says: A challenger appears! Phone found! Pick a card to start"></p>
 
 - **Any of 21,000 real cards.** Just type the name. It copes with spelling mistakes
 - **Real attacks, read from the card.** Energy, weakness, sleep, poison, coin flips and knock-outs
@@ -101,7 +99,7 @@ The first battle was won that evening.
 
 ## Good to know
 
-- **Tested on one board so far:** an HW-364, with an Android phone. If you get it going on something else, please open an
+- **Tested on one board so far:** an HW-364, with Android and iPhone. If you get it going on something else, please open an
   issue and say so
 - **It isn't the full card game.** There's no deck or bench, so attacks that need one give a little energy instead
 - **Your phone needs the internet** to look up new cards and prices. Battles between saved cards work without it

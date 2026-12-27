@@ -22,7 +22,8 @@ One board can have three names on it:
 doesn't run on it yet.
 
 So far it's only been tested on an HW-364. IdeaSpark v3.2 boards should work, because the game finds the screen's pins by
-itself, but nobody has tried one. iPhones haven't been tried either.
+itself, but nobody has tried one. It's been
+played on Android and iPhone, but only set up from Android so far.
 
 ## Put the game on your ESP
 

@@ -93,8 +93,9 @@ Some of the fun problems along the way:
 
 <img src="docs/pictures/5-hoodie.svg" width="300" align="right" alt="Hands holding the little screen, in front of a Commodore hoodie">
 
-Christmas Day 2026. A Commodore Christmas hoodie, a [Barcode Battler](https://en.wikipedia.org/wiki/Barcode_Battler)
-spotted in a charity shop for £10, a young cousin who loves Pokémon, and a chat about ESP projects.
+Christmas Day 2026. A love for all things retro, a Commodore Christmas hoodie, a [Barcode
+Battler](https://en.wikipedia.org/wiki/Barcode_Battler) spotted in a charity shop for £10, a young cousin who loves
+Pokémon, and a chat with his dad about ESP projects.
 
 The Barcode Battler turned the barcodes on your shopping into fighters. What if this did the same with your cards?
 

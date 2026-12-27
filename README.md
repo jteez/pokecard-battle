@@ -32,7 +32,8 @@ processor smaller than a stamp that hosts the whole game server *and* controls h
 
 - **Any of 21,000 real cards.** Just type the name. It copes with spelling mistakes
 - **Real attacks, read from the card.** Energy, weakness, sleep, poison, coin flips and knock-outs
-- **Fair really means fair.** Your phone plays each match 300 times first, to find a rival you could beat
+- **Fair really means fair.** Two cards with the same HP can still be hopelessly one-sided. So your phone plays 300
+  lightning-quick practice matches against each possible rival, and picks one you could beat. It takes a second or two
 - **What's your collection worth?** Every card shows its current price, with a running total. It's a guide, not a
   valuation, because condition makes a big difference
 - **Your rival never forgets.** It keeps up to 1,600 cards, with every win and loss, and remembers them all between

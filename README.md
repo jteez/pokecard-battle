@@ -34,6 +34,9 @@ game *and* plays against you.
 You need an ESP8266 board with a built-in 0.96" yellow and blue screen, sold as **HW-364** or **IdeaSpark ESP8266**,
 a USB cable that carries data, and the free [Arduino IDE](https://www.arduino.cc/en/software).
 
+**Check it says ESP8266, not ESP32.** Shops sell both with the same kind of screen, and the game doesn't run on an ESP32
+yet. [What the names mean](docs/setup.md#which-board)
+
 1. Download this project into a folder called `pokecard-battle`, and open `pokecard-battle.ino`
 2. Add ESP8266 support and three libraries, choose your board, and upload
 3. Scan the code on the little screen to put it on your Wi-Fi

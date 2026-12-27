@@ -8,6 +8,19 @@
 - A USB cable that carries data, not just power
 - The [Arduino IDE](https://www.arduino.cc/en/software), a phone, and 2.4 GHz Wi-Fi
 
+## Which board?
+
+One board can have three names on it:
+
+| Name | What it is | Where you'll see it |
+|---|---|---|
+| **HW-364**, **IdeaSpark** | The whole board, with its screen and USB socket | Printed on the board, or in the shop listing |
+| **ESP-12F**, **ESP-12E** | The part under the metal cap: the processor, its memory and the Wi-Fi aerial | Printed on the cap |
+| **ESP8266** | The processor itself, inside the cap | In the shop listing |
+
+**If the cap says ESP-WROOM-32, or the listing says ESP32, it's the wrong one.** That's a newer processor, and the game
+doesn't run on it yet.
+
 So far it's only been tested on an HW-364. IdeaSpark v3.2 boards should work, because the game finds the screen's pins by
 itself, but nobody has tried one. iPhones haven't been tried either.
 

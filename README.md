@@ -1,10 +1,10 @@
 # Pokecard Battle
 
-### 21,000 Pokémon cards. One tiny rival that fights back.
+### The whole Pokémon card universe. One tiny opponent.
 
 Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-Fi enabled, USB-powered board with a
-retro two-colour screen. Look up any card on your phone, fight with sound and animation on both screens, and see what
-your collection is worth. **No app, no account, no paywall.**
+retro two-colour screen. Look up any of 21,000 cards on your phone, fight with sound and animation on both screens, and
+see what your collection is worth. **No app, no account, no paywall.**
 
 ![The little screen and a phone showing the same battle, with real cards beside them](docs/pictures/1-main.svg)
 
@@ -17,9 +17,9 @@ There are loads of ways to play:
 - **The fight you've always wanted.** Choose any card as your rival, whether you own it or not
 - **No cards? No problem.** Let the game pick for both sides
 
-Think of a Tamagotchi that fights back. Your phone is the controller, and **your rival lives inside the ESP board,**
-with a Wi-Fi enabled processor smaller than a stamp that hosts the whole game server *and* controls how your rival
-fights back.
+Imagine a Tamagotchi that you battle instead of feed. Your phone is the controller, and **your rival lives inside the
+ESP board,** with a Wi-Fi enabled processor smaller than a stamp that hosts the whole game server *and* controls how
+your rival fights back.
 
 ![One attack, playing on both screens at once](docs/pictures/A-one-attack.svg)
 
@@ -125,8 +125,11 @@ The first battle was won that evening. The name was the cousin's idea.
 The idea, product development and testing are mine. Claude, Anthropic's AI, wrote most of the code to my brief.
 
 Getting to this starting point took dozens of rounds of building, testing on the real thing and refining, with its first
-player trying to break it along the way. The hard part was deciding what to build, what to leave out, and what wasn't good
-enough yet.
+player, aged 11, testing the rules and finding flaws along the way. The hard part was deciding what to build, what to
+leave out, and what wasn't good enough yet.
+
+I'm looking forward to your [suggestions](https://github.com/jteez/pokecard-battle/issues) and to making it better,
+though I can't promise how much time I'll have.
 
 James Thomsit
 

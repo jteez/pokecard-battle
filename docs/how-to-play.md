@@ -5,6 +5,15 @@
 Choose a card for each side, then press **Fight!** Each can come from your cards, be looked up, or be random. You don't
 need any cards of your own to start: the game can pick for both sides.
 
+<table>
+<tr>
+<td align="center" width="33%"><img src="pictures/play-1-card.jpg" height="430" alt="Choosing Coalossal VMAX on the phone. The little screen says: A challenger appears!"></td>
+<td align="center" width="33%"><img src="pictures/play-2-rival.jpg" height="430" alt="Coalossal VMAX is in your slot and the rival's is empty. The little screen says: Now pick me an opponent"></td>
+<td align="center" width="33%"><img src="pictures/play-3-fight.jpg" height="430" alt="Both slots are full, with Fight! underneath. The little screen says: Ready to fight?"></td>
+</tr>
+<tr><td align="center"><b>1. Pick your card</b></td><td align="center"><b>2. Choose a rival</b></td><td align="center"><b>3. Fight!</b></td></tr>
+</table>
+
 ## The rules
 
 - You both gain 1 energy a turn. Attacks spend the energy printed on the card

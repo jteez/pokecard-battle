@@ -6,7 +6,11 @@ Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-
 retro two-colour screen. Look up any of 21,000 cards on your phone, fight with sound and animation on both screens, and
 see what your collection is worth. **No app, no account, no paywall.**
 
-![The little screen and a phone showing the same battle, with real cards beside them](docs/pictures/1-main.svg)
+![The board close up. Its little yellow and blue screen says: A challenger appears! Phone found! Pick a card to start](docs/pictures/challenger.jpg)
+
+<p align="center">
+<img src="docs/pictures/pick-a-card.jpg" width="180" alt="A phone showing a collection of cards and their prices. Above it, the little screen shows Gengar and says: Now pick your card to fight me!">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="docs/pictures/one-attack.webp" width="180" alt="A battle playing on both screens. Gengar attacks, then Charizard knocks it out in a burst of flames.">
+</p>
 
 There are loads of ways to play:
 
@@ -21,15 +25,7 @@ Imagine a Tamagotchi that you battle instead of feed. Your phone is the controll
 ESP board.** It all runs on a Wi-Fi enabled processor smaller than a stamp, which hosts the whole game server *and*
 controls how your rival fights back.
 
-![One attack, playing on both screens at once](docs/pictures/A-one-attack.svg)
-
 ## What you get
-
-<table>
-<tr><td width="50%"><img src="docs/pictures/2-close-up.svg" alt="The little screen in the middle of an attack"></td>
-<td width="50%"><img src="docs/pictures/3-how-small.svg" alt="Your rival, held between finger and thumb"></td></tr>
-<tr><td align="center">Two colours, 128 dots wide, and full of character</td><td align="center">Your rival, actual size: small</td></tr>
-</table>
 
 - **Any of 21,000 real cards.** Just type the name. It copes with spelling mistakes
 - **Real attacks, read from the card.** Energy, weakness, sleep, poison, coin flips and knock-outs
@@ -54,9 +50,9 @@ yet. [What the names mean](docs/setup.md#which-board)
 3. Once it boots, scan the QR code on the little screen with your phone, then enter your home Wi-Fi name and password
 4. Once your phone is back on the same Wi-Fi, scan the new QR code and start fighting
 
-**[Full instructions, step by step](docs/setup.md)**
+<p align="center"><img src="docs/scan-to-start.png" width="220" alt="The little screen with a QR code. It says: Scan to start. Join my Wi-Fi: poke1"></p>
 
-<img src="docs/pictures/4-scan.svg" width="400" alt="A phone scanning the code on the little screen">
+**[Full instructions, step by step](docs/setup.md)**
 
 ## How it works
 
@@ -91,7 +87,7 @@ Some of the fun problems along the way:
 
 ## How it started
 
-<img src="docs/pictures/5-hoodie.svg" width="300" align="right" alt="Hands holding the little screen, in front of a Commodore hoodie">
+<p align="center"><img src="docs/pictures/hoodie.jpg" width="420" alt="Two hands in front of a Commodore Christmas hoodie, one holding the phone and the other the board. Both screens show Charizard against Genesect"></p>
 
 Christmas Day 2026. A love for all things retro, a Commodore Christmas hoodie, a [Barcode
 Battler](https://en.wikipedia.org/wiki/Barcode_Battler) spotted in a charity shop for £10, a young cousin who loves
@@ -101,11 +97,9 @@ The Barcode Battler turned the barcodes on your shopping into fighters. What if 
 
 The first battle was won that evening.
 
-<br clear="right">
-
 ## Good to know
 
-- **Tested on one board so far:** an HW-364, with an Android phone. If you get it going on something else, please open an
+- **Tested on one board so far:** an HW-364, with Android and iPhone. If you get it going on something else, please open an
   issue and say so
 - **It isn't the full card game.** There's no deck or bench, so attacks that need one give a little energy instead
 - **Your phone needs the internet** to look up new cards and prices. Battles between saved cards work without it
@@ -141,8 +135,8 @@ it, but if you share a changed version, share its code under the same licence. I
 project, get in touch.
 
 This is a non-commercial fan project. It isn't connected with or endorsed by Nintendo, Creatures, GAME FREAK or The
-Pokémon Company. Pokémon names, artwork, sounds and cards belong to them. No card pictures, sprites or sounds are
-included here.
+Pokémon Company. Pokémon names, artwork, sounds and cards belong to them. The game comes with no card
+pictures, sprites or sounds. The photos here just show it running.
 
 Card details, pictures and prices come from [TCGdex](https://tcgdex.dev), sprites and cries from
 [PokéAPI](https://pokeapi.co), and exchange rates from [Frankfurter](https://frankfurter.dev). Prices are Cardmarket's

@@ -14,7 +14,7 @@ One board can have three names on it:
 
 | Name | What it is | Where you'll see it |
 |---|---|---|
-| **HW-364**, **IdeaSpark** | The whole board, with its screen and USB socket | Printed on the board, or in the shop listing |
+| **HW-364** (ours says HW-364A), **IdeaSpark** | The whole board, with its screen and USB socket | Printed on the board, or in the shop listing |
 | **ESP-12F**, **ESP-12E** | The part under the metal cap: the processor, its memory and the Wi-Fi aerial | Printed on the cap |
 | **ESP8266** | The processor itself, inside the cap | In the shop listing |
 
@@ -22,7 +22,8 @@ One board can have three names on it:
 doesn't run on it yet.
 
 So far it's only been tested on an HW-364. IdeaSpark v3.2 boards should work, because the game finds the screen's pins by
-itself, but nobody has tried one. iPhones haven't been tried either.
+itself, but nobody has tried one. It's been
+played on Android and iPhone, but only set up from Android so far.
 
 ## Put the game on your ESP
 
@@ -50,6 +51,8 @@ itself, but nobody has tried one. iPhones haven't been tried either.
 4. `poke1` closes by itself, and your phone goes back to your usual Wi-Fi. If it doesn't, choose it in your phone's
    settings.
 5. Tap **Open the game**, or scan the new QR code on the little screen.
+
+<img src="connected.png" width="240" alt="The little screen says: Connected! Wait for your phone to go back to: Your home Wi-Fi. Code to play in 9">
 
 After that, `http://pokecard.local` opens the game on most phones while they're on your Wi-Fi. If yours doesn't know it, scan
 the QR code or type the number under it.

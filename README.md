@@ -1,10 +1,10 @@
 # Pokecard Battle
 
-### Like a Tamagotchi that fights back
+### 21,000 Pokémon cards. One tiny rival that fights back.
 
 Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-Fi enabled, USB-powered board with a
-retro two-colour screen. Look up any of 21,000 cards on your phone, fight with sound and animation on both screens, and
-see what your collection is worth. **No app, no account, no paywall.**
+retro two-colour screen. Look up any card on your phone, fight with sound and animation on both screens, and see what
+your collection is worth. **No app, no account, no paywall.**
 
 ![The little screen and a phone showing the same battle, with real cards beside them](docs/pictures/1-main.svg)
 
@@ -17,8 +17,9 @@ There are loads of ways to play:
 - **The fight you've always wanted.** Choose any card as your rival, whether you own it or not
 - **No cards? No problem.** Let the game pick for both sides
 
-Then fight it out: your phone is the controller, and **your rival lives inside the ESP board,** with a Wi-Fi enabled
-processor smaller than a stamp that hosts the whole game server *and* controls how your rival fights back.
+Think of a Tamagotchi that fights back. Your phone is the controller, and **your rival lives inside the ESP board,**
+with a Wi-Fi enabled processor smaller than a stamp that hosts the whole game server *and* controls how your rival
+fights back.
 
 ![One attack, playing on both screens at once](docs/pictures/A-one-attack.svg)
 
@@ -121,9 +122,11 @@ The first battle was won that evening. The name was the cousin's idea.
 
 ## How it was made
 
-The idea, the decisions and the testing are mine. Claude, Anthropic's AI, wrote most of the code to my brief, much as a
-product manager works with a developer. Plenty of it went back to be done again, and some of the best ideas came out of the
-back and forth.
+The idea, product development and testing are mine. Claude, Anthropic's AI, wrote most of the code to my brief.
+
+Getting to this starting point took dozens of rounds of building, testing on the real thing and refining, with its first
+player trying to break it along the way. The hard part was deciding what to build, what to leave out, and what wasn't good
+enough yet.
 
 James Thomsit
 

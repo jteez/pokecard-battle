@@ -2,6 +2,9 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.13.3
+A full screen button under **More**, on phones that allow it.
+
 ## 0.13.2
 A battle left alone for two minutes shows the code to scan, so any phone can carry on where it left off.
 

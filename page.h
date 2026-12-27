@@ -186,6 +186,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
 </section>
 
 <section id="t-more" hidden>
+ <button class="btn" id="full" style="margin-bottom:20px" hidden>Full screen</button>
  <h2>Backup</h2>
  <p>The cards live on the board. Save a copy to your phone now and then.</p>
  <div class="stack"><button class="btn" id="backup">Back up to a file</button><button class="btn alt" id="restore">Restore from a file</button>
@@ -745,6 +746,11 @@ $('reprice').onclick=guard(async()=>{await refresh();await loadCards(true);if(!m
     const got=await Promise.all(part.map(async c=>{try{const full=await tcg('cards/'+c.id);if(!full)return 0;const vs=variants(full),v=vs.find(v=>v.label===c.variant);return v?await pence(v):0}catch{return 0}}));
     for(let k=0;k<part.length;k++){const c=part[k];if(!got[k])missed++;else if(got[k]!==c.pence||Date.now()/1000-c.priceAt>86400){const{cards:[old]}=await api(`/api/cards?from=${c.slot}&n=1&sprites=1`);await api('/api/cards',{...old,pence:got[k],priceAt:Math.floor(Date.now()/1000)})}tick(++n)}}});
   mine=[];await refresh();toast(missed?`Prices updated. ${missed} had no price to look up.`:'Prices updated.')});
+
+// Full screen hides the browser's bars. Not every phone allows it, so the button only shows where it works
+if(document.fullscreenEnabled){const b=$('full'),big=()=>!!document.fullscreenElement;b.hidden=false;
+  b.onclick=guard(async()=>{if(big())return document.exitFullscreen();await document.documentElement.requestFullscreen({navigationUI:'hide'});go('battle')});
+  document.addEventListener('fullscreenchange',()=>b.textContent=big()?'Leave full screen':'Full screen')}
 
 // Tell the board this page is open. It shows its connect screen again after 30 s of silence.
 const ping=()=>{if(!document.hidden)fetch('/api/ping',{cache:'no-store'}).catch(()=>{})};setInterval(ping,10000);

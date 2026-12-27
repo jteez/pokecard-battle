@@ -33,7 +33,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.13.6"
+#define FW_VERSION "0.13.7"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -43,7 +43,7 @@ const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 // --- Wi-Fi timing ---
 #define AP_AFTER_MS       30000   // no Wi-Fi for this long -> open the setup hotspot
 #define AP_RETRY_MS       60000   // with the hotspot up, retry the saved network this often
-#define AP_FORCE_OFF_MS   120000  // connected this long -> close the hotspot even if a phone is on it
+#define AP_LINGER_MS      4000    // on your Wi-Fi this long -> close the hotspot, so the phone goes back to that Wi-Fi too
 #define AP_HOLD_MS        180000  // hotspot opened with the button stays up this long
 #define JOIN_TIMEOUT_MS   20000
 #define SAVE_RETRY_MS     10000
@@ -1379,8 +1379,7 @@ void wifiTick() {
     }
     lastConnectedMs = now;
     bool held = apHoldStartMs && now - apHoldStartMs < AP_HOLD_MS;
-    if (apActive && !held && ((WiFi.softAPgetStationNum() == 0 && now - connectedSinceMs > 10000) ||
-                              now - connectedSinceMs > AP_FORCE_OFF_MS)) stopAP();
+    if (apActive && !held && !pendingConnect && now - connectedSinceMs > AP_LINGER_MS) stopAP();
   } else {
     if (connectedSinceMs) { wifiDrops++; Serial.println("Wi-Fi lost"); }
     connectedSinceMs = 0;
@@ -1454,8 +1453,8 @@ void handleSetupSave() {
   ssid.trim();
   if (!ssid.length()) { server.send(400, "text/plain", "Enter a Wi-Fi network"); return; }
   String h = FPSTR(SETUP_HEAD);
-  h += "<h1>Saved</h1><p>Joining <b>" + htmlEsc(ssid) + "</b>.</p><ol><li>Put your phone back on your home Wi-Fi.</li>"
-       "<li>Open the address on the little screen, or <b>http://" HOST_NAME ".local</b></li></ol>"
+  h += "<h1>Saved</h1><p>Joining <b>" + htmlEsc(ssid) + "</b>.</p><ol><li>" + apName + " will close by itself. Your phone should go back to your usual Wi-Fi. If it doesn't, choose it in your phone's settings.</li>"
+       "<li>Scan the new code on the little screen, or open <b>http://" HOST_NAME ".local</b></li></ol>"
        "<p class='hint'>If the screen still says to join " + apName + " after a minute, the network or password was wrong. Join it and try again.</p></body></html>";
   server.send(200, "text/html", h);
   WiFi.disconnect(false);

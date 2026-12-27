@@ -2,6 +2,9 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.13.9
+The set-up page has a link to the game, so you can open it without scanning again.
+
 ## 0.13.8
 The set-up Wi-Fi closes as soon as the ESP is on yours. The little screen then gives your phone a few seconds to go back to
 it before showing the code to play.

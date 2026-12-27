@@ -33,7 +33,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.13.8"
+#define FW_VERSION "0.13.9"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -1463,7 +1463,12 @@ void handleSetupSave() {
   if (!ssid.length()) { server.send(400, "text/plain", "Enter a Wi-Fi network"); return; }
   String h = FPSTR(SETUP_HEAD);
   h += "<h1>Saved</h1><p>Joining <b>" + htmlEsc(ssid) + "</b>.</p><ol><li>" + apName + " will close by itself. Your phone should go back to your usual Wi-Fi. If it doesn't, choose it in your phone's settings.</li>"
-       "<li>Scan the new code on the little screen, or open <b>http://" HOST_NAME ".local</b></li></ol>"
+       "<li>Open the game here, or scan the new code on the little screen:</li></ol>"
+       "<a id='go' href='http://" HOST_NAME ".local' style='display:block;padding:14px;text-align:center;font-weight:bold;background:#0f380f;color:#e3eeb4;text-decoration:none'>Open the game</a>"
+       "<p class='hint'>From now on, <b>" HOST_NAME ".local</b> opens it from any phone on your Wi-Fi.</p>"
+       // The phone needs a few seconds to change Wi-Fi. Opened too early, the link would only time out.
+       "<script>var n=20,a=document.getElementById('go');a.onclick=function(e){if(n>0)e.preventDefault()};"
+       "(function t(){a.style.opacity=n>0?.55:1;a.textContent=n>0?'Open the game in '+n:'Open the game';if(n-->0)setTimeout(t,1000)})()</script>"
        "<p class='hint'>If the screen still says to join " + apName + " after a minute, the network or password was wrong. Join it and try again.</p></body></html>";
   server.send(200, "text/html", h);
   WiFi.disconnect(false);

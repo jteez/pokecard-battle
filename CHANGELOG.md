@@ -3,7 +3,10 @@
 Built over Christmas 2026. Dates and times are in the commits.
 
 ## 0.13.0
-Called **Pokecard Battler**, after the Barcode Battler. Backups made under the old name still work.
+Called **Pokecard Battle**, named by a young player. Backups made under the old name still work.
+
+Attacks that knock out now do, such as Galarian Slowking V's Word of Ruin, and extra-strong poison is as strong as the
+card says. A player spotted the first one, and that led to the second.
 
 ## 0.12.1
 A fair fight no longer picks a hopeless rival when none of your cards is a good match. It says so, and takes you to the

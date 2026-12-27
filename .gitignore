@@ -6,4 +6,4 @@ build/
 .vscode/
 # collections backed up from the board
 card-battle-*.json
-pokecard-battler-*.json
+pokecard-battle-*.json

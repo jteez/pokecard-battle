@@ -1,4 +1,4 @@
-// Pokecard Battler - Pokemon card battles between your phone and an ESP8266 with a small OLED.
+// Pokecard Battle - Pokemon card battles between your phone and an ESP8266 with a small OLED.
 // Copyright (C) 2026 James Thomsit
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -80,15 +80,17 @@ enum AttackKind { KIND_FIXED = 0, KIND_PLUS = 1, KIND_TIMES = 2, KIND_SPECIAL = 
 
 // What an attack does apart from its damage. The phone works it out from the card's text, so this list
 // matches special() and extra() in page.h. The order matters: 3-6 cost the other side a turn, 7-8 hurt
-// it every turn, and 9-11 are the price of a big attack.
+// it every turn, 9-11 are the price of a big attack, 12 knocks out at once, and 13
+// at the end of the other side's next turn.
 enum Effect { EF_NONE, EF_HEAL, EF_ENERGY, EF_ASLEEP, EF_PARALYSED, EF_CONFUSED, EF_BLOCKED, EF_POISONED, EF_BURNED,
-              EF_HURTS_SELF, EF_DRAINS, EF_RESTS };
+              EF_HURTS_SELF, EF_DRAINS, EF_RESTS, EF_KO, EF_DOOM };
 enum Flip { FLIP_NONE, FLIP_HEADS, FLIP_OR_FAIL, FLIP_TAILS };   // on heads, the whole attack fails on tails, on tails
 
 struct Special {
   uint8_t effect;    // Effect
   uint8_t flip;      // Flip
-  uint16_t amount;   // HP or energy. EF_RESTS: 0 = no attack next turn, 1 = just not the same one
+  uint16_t amount;   // HP or energy. EF_RESTS: 0 = no attack next turn, 1 = just not the same one.
+                     // EF_KO: how many coins must all be heads, if there are any
 };
 
 struct Attack {
@@ -134,6 +136,7 @@ struct Fighter {
   uint8_t miss;      // 1 = misses its next turn, 2 = has just missed one, so it can't miss another yet
   int hurt;          // HP it loses every turn, from poison or a burn
   bool burning;      // a burn can heal by itself
+  bool doomed;       // knocked out at the end of its next turn
   uint8_t rest;      // next turn: 0 = fine, 255 = can't attack, otherwise attack number rest - 1 can't be used
 };
 
@@ -474,7 +477,7 @@ bool cardFromJson(JsonObjectConst j, Card& c, String& err) {
     a.damage = constrain(m["damage"] | 0, 0, 999);
     a.kind = a.damage ? constrain(m["kind"] | 0, 0, 2) : KIND_SPECIAL;
     Special& x = c.specials[c.attackCount - 1];
-    x.effect = constrain(m["effect"] | 0, 0, a.damage ? EF_RESTS : EF_BURNED);
+    x.effect = constrain(m["effect"] | 0, 0, EF_DOOM);
     x.flip = constrain(m["flip"] | 0, 0, FLIP_TAILS);
     x.amount = constrain(m["amount"] | 0, 0, 999);
   }
@@ -504,7 +507,7 @@ bool canFight(const Card& c) {
 void freshCards() {
   me.hp = me.in ? me.c.hp : 0; opp.hp = opp.in ? opp.c.hp : 0;
   me.energy = 1; opp.energy = 0;    // the board gets its first energy when its turn starts
-  for (Fighter* f : { &me, &opp }) { f->miss = 0; f->hurt = 0; f->burning = false; f->rest = 0; }
+  for (Fighter* f : { &me, &opp }) { f->miss = 0; f->hurt = 0; f->burning = false; f->rest = 0; f->doomed = false; }
   shownMeHp = me.hp; shownOppHp = opp.hp;
 }
 
@@ -549,6 +552,8 @@ void applyEffect(Fighter& a, Fighter& d, int i, Blow& b) {
     case EF_HURTS_SELF: a.hp = max(0, a.hp - (int)x.amount); break;
     case EF_DRAINS: b.worked = a.energy > 0; a.energy = 0; break;
     case EF_RESTS: a.rest = x.amount ? i + 1 : 255; break;
+    case EF_KO: b.worked = d.hp > 0; d.hp = 0; break;
+    case EF_DOOM: b.worked = !d.doomed && d.hp > 0; d.doomed = true; break;
   }
   b.self = a.hp - before;
 }
@@ -582,6 +587,7 @@ Blow strike(Fighter& a, Fighter& d, int i) {
   b.selfOnly = !m.damage && b.effect <= EF_ENERGY;
   b.amount = x.amount; b.flip = x.flip;
   if (x.flip) b.coin = random(2);
+  if (x.effect == EF_KO) for (int k = 1; k < x.amount; k++) if (!random(2)) b.coin = 0;   // every coin has to be heads
   bool works = b.effect && (!x.flip || (x.flip == FLIP_TAILS ? !b.coin : b.coin));
   if (x.flip == FLIP_OR_FAIL && !b.coin) { b.failed = true; return b; }
   if (!m.damage) { if (works) applyEffect(a, d, i, b); return b; }
@@ -613,6 +619,8 @@ bool pointless(const Fighter& a, const Fighter& d, const Special& x) {
   if (x.effect <= EF_HEAL) return a.hp == a.c.hp;
   if (x.effect == EF_ENERGY) return a.energy >= MAX_ENERGY - 1;
   if (x.effect <= EF_BLOCKED) return d.miss;
+  if (x.effect == EF_KO) return false;
+  if (x.effect == EF_DOOM) return d.doomed;
   return d.hurt >= (int)x.amount;
 }
 
@@ -1156,7 +1164,7 @@ void drawWaiting() {
       display.setCursor(54, 46); display.print(joined ? AP_ADDRESS : apName.c_str());
     }
   } else {
-    drawBanner("Pokecard Battler", 1000);
+    drawBanner("Pokecard Battle", 1000);
     drawWrapped(("Joining " + String(cfg.ssid) + "...").c_str(), 0, 24, 21, 3);
   }
 }
@@ -1389,7 +1397,7 @@ void wifiTick() {
 // Web: setup pages
 // ---------------------------------------------------------------------------------------------
 const char SETUP_HEAD[] PROGMEM = R"=====(<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pokecard Battler setup</title><style>
+<title>Pokecard Battle setup</title><style>
 body{font-family:ui-monospace,Menlo,Consolas,monospace;background:#9bbc0f;color:#0f380f;padding:14px;max-width:440px;margin:auto;font-size:16px;line-height:1.4}
 h1{font-size:1.3em}label{display:block;margin-top:16px;font-weight:bold}
 input{width:100%;box-sizing:border-box;padding:12px;font:inherit;border:3px solid #0f380f;background:#e3eeb4;color:#0f380f;border-radius:0}
@@ -1403,7 +1411,7 @@ bool onHotspot() { return apActive && server.client().localIP() == apIP; }
 void sendSetupPage() {
   String h = FPSTR(SETUP_HEAD);
   h.reserve(h.length() + 2600);
-  h += "<h1>Pokecard Battler Wi-Fi setup</h1>";
+  h += "<h1>Pokecard Battle Wi-Fi setup</h1>";
   if (WiFi.status() == WL_CONNECTED) h += "<p>On <b>" + htmlEsc(cfg.ssid) + "</b> as " + WiFi.localIP().toString() + "</p>";
   else if (strlen(cfg.ssid) && wifiResult.length()) h += "<p class='bad'>Last try to join <b>" + htmlEsc(cfg.ssid) + "</b>: " + wifiResult + "</p>";
   h += "<form method='POST' action='/setup'>";
@@ -1541,7 +1549,7 @@ bool readBody(JsonDocument& doc) {
 
 String fighterJson(const Fighter& f, bool withSprite) {
   if (!f.in) return "null";
-  return "{\"hp\":" + String(f.hp) + ",\"energy\":" + String(f.energy) + ",\"rest\":" + String(f.rest) + ",\"hurt\":" + String(f.hurt) + ",\"burn\":" + String(f.burning ? "true" : "false") + ",\"card\":" + cardJson(f.c, -1, withSprite) + "}";
+  return "{\"hp\":" + String(f.hp) + ",\"energy\":" + String(f.energy) + ",\"doom\":" + String(f.doomed ? "true" : "false") + ",\"rest\":" + String(f.rest) + ",\"hurt\":" + String(f.hurt) + ",\"burn\":" + String(f.burning ? "true" : "false") + ",\"card\":" + cardJson(f.c, -1, withSprite) + "}";
 }
 
 // GET /api/state?lite=1 leaves the sprites out, for a phone that already has them
@@ -1652,6 +1660,13 @@ void addSelf(const Blow& b, bool byMe, int hp) {
   scenes[sceneCount - 1].who = byMe ? WHO_YOU : WHO_ME;
 }
 
+// Time's up for whoever was doomed a turn ago
+void addDoom(Fighter& f, bool isMe) {
+  addScene(isMe ? SC_ME_HP : SC_OPP_HP, MS_BLOW, f.hp, 0, "Time's up!");
+  scenes[sceneCount - 1].who = isMe ? WHO_YOU : WHO_ME;
+  f.hp = 0;
+}
+
 String resultText(const Blow& b) {
   if (b.charge) return "+1 energy";
   if (b.failed) return "Tails! It fails";
@@ -1671,6 +1686,8 @@ String resultText(const Blow& b) {
     case EF_BLOCKED:   return "Blocked!";
     case EF_POISONED:  return "Poisoned!";
     case EF_BURNED:    return "Burned!";
+    case EF_KO:        return "Gone!";
+    case EF_DOOM:      return "Doomed! One turn left";
   }
   if (b.heal) return "Healed " + String(b.heal);
   return "No effect";
@@ -1711,12 +1728,15 @@ void handleAttack() {
   int oppWas = opp.hp, meWas = me.hp;
   if (me.miss == 2) me.miss = 0;
   me.rest = 0;
+  bool myLastTurn = me.doomed;
+  const char* doom = "";                            // whose time ran out
   Blow mine = wantCharge ? charge(me) : strike(me, opp, i);
   int meAfterMine = me.hp;
   String mineJson = blowJson(mine), theirJson = "null", extraJson = "null";
   if (mine.charge || mine.selfOnly) addBlow(me, mine, true, meWas, me.hp);
   else addBlow(me, mine, true, oppWas, opp.hp);
   addSelf(mine, true, me.hp);
+  if (myLastTurn && opp.hp > 0 && me.hp > 0) { addDoom(me, true); doom = "me"; }
 
   if (opp.hp > 0 && me.hp > 0) {
     bool missed = opp.miss == 1;
@@ -1728,8 +1748,10 @@ void handleAttack() {
       if (theirs.charge || theirs.selfOnly) addBlow(opp, theirs, false, oppBefore, opp.hp);
       else addBlow(opp, theirs, false, meBefore, me.hp);
       addSelf(theirs, false, opp.hp);
+      if (opp.doomed && opp.hp > 0 && me.hp > 0) { addDoom(opp, false); doom = "opp"; }
       if (me.miss != 1 || me.hp <= 0 || opp.hp <= 0) break;
       me.miss = 2; me.rest = 0;
+      if (me.doomed) { addDoom(me, true); doom = "me"; break; }     // the turn it misses was its last
     }
   }
   int oppHurt = 0, meHurt = 0;
@@ -1751,7 +1773,7 @@ void handleAttack() {
   j += ",\"defeated\":" + String(opp.hp <= 0 ? "true" : "false") + ",\"over\":" + String(phase == PH_OVER ? "true" : "false");
   j += ",\"won\":" + String(phase == PH_OVER && iWon ? "true" : "false");
   j += ",\"attack\":" + mineJson + ",\"counterAttack\":" + theirJson + ",\"extraAttack\":" + extraJson;
-  j += ",\"hurt\":[" + String(meHurt) + "," + String(oppHurt) + "]}";
+  j += ",\"hurt\":[" + String(meHurt) + "," + String(oppHurt) + "],\"doom\":\"" + doom + "\"}";
   turnNo++;
   lastReply = j;
   sendJson(200, j);
@@ -1922,7 +1944,7 @@ bool findScreen() {
 
 void setup() {
   Serial.begin(115200);
-  Serial.println("\nPokecard Battler " FW_VERSION);
+  Serial.println("\nPokecard Battle " FW_VERSION);
   Serial.println("Last restart: " + ESP.getResetInfo());
   randomSeed(ESP.random());
 
@@ -1932,7 +1954,7 @@ void setup() {
   display.setTextWrap(false);
   display.clearDisplay();
   display.setTextColor(WHITE);
-  display.setCursor(16, 0); display.print("POKECARD BATTLER");
+  display.setCursor(19, 0); display.print("POKECARD BATTLE");
   display.setCursor(0, 28); display.print("Loading cards...");
   display.display();
 

@@ -33,7 +33,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.13.4"
+#define FW_VERSION "0.13.5"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -1428,7 +1428,7 @@ void sendSetupPage() {
   h += "<button type='button' style='width:auto;margin:0;padding:0 16px' onclick=\"var p=document.getElementById('pass'),s=p.type=='password';p.type=s?'text':'password';this.textContent=s?'Hide':'Show'\">Show</button></div>";
   if (strlen(cfg.pass)) h += "<div class='hint'>Leave blank to keep the saved password.</div>";
   h += "<button type='submit'>Save and connect</button></form>";
-  h += "<p class='hint'>This board only sees 2.4 GHz Wi-Fi. Names and passwords are case-sensitive.</p>";
+  h += "<p class='hint'>Your ESP only sees 2.4 GHz Wi-Fi. Names and passwords are case-sensitive.</p>";
   if (!onHotspot()) h += "<p><a href='/'>Back to the game</a></p>";
   h += "</body></html>";
   sendReply(200, "text/html", h.c_str(), h.length());
@@ -1547,7 +1547,7 @@ void sendError(int code, const String& msg) { sendJson(code, "{\"error\":\"" + j
 
 bool readBody(JsonDocument& doc) {
   if (!deserializeJson(doc, server.arg("plain"))) return true;
-  sendError(400, "The board couldn't read that request");
+  sendError(400, "The ESP couldn't read that request");
   return false;
 }
 
@@ -1843,7 +1843,7 @@ void handleSaveCard() {
     if (!fresh.pence) { fresh.pence = work.pence; fresh.priceAt = work.priceAt; }
   }
   slot = saveCard(fresh, oldPence, slot);
-  if (slot < 0) { sendError(507, cardCount >= MAX_CARDS ? "The collection is full" : "The board couldn't write to its memory"); return; }
+  if (slot < 0) { sendError(507, cardCount >= MAX_CARDS ? "The collection is full" : "The ESP couldn't write to its memory"); return; }
   sendJson(200, savedJson(slot));
 }
 
@@ -1855,7 +1855,7 @@ void handleDeleteCard() {
   if (!readSlot(slot, work) || strcmp(work.id, doc["id"] | "")) { sendError(404, "That card isn't in the collection"); return; }
   uint32_t pence = work.pence;
   memset(&work, 0, sizeof(work));
-  if (!writeSlot(slot, work)) { sendError(500, "The board couldn't write to its memory"); return; }
+  if (!writeSlot(slot, work)) { sendError(500, "The ESP couldn't write to its memory"); return; }
   slotKey[slot] = 0;
   cardCount--; totalPence -= pence;
   sendJson(200, savedJson(slot));

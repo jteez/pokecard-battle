@@ -2,9 +2,9 @@
 
 ### Like a Tamagotchi that fights back
 
-Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-Fi enabled, USB-powered board
-with a retro two-colour screen. Look up any of 21,000 cards on your phone, fight with sound and animation on both screens, and see what your
-collection is worth. **No app, no account, no paywall.**
+Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-Fi enabled, USB-powered board with a
+retro two-colour screen. Look up any of 21,000 cards on your phone, fight with sound and animation on both screens, and
+see what your collection is worth. **No app, no account, no paywall.**
 
 ![The little screen and a phone showing the same battle, with real cards beside them](docs/pictures/1-main.svg)
 

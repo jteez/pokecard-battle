@@ -18,8 +18,8 @@ There are loads of ways to play:
 - **No cards? No problem.** Let the game pick for both sides
 
 Imagine a Tamagotchi that you battle instead of feed. Your phone is the controller, and **your rival lives inside the
-ESP board,** with a Wi-Fi enabled processor smaller than a stamp that hosts the whole game server *and* controls how
-your rival fights back.
+ESP board.** It all runs on a Wi-Fi enabled processor smaller than a stamp, which hosts the whole game server *and*
+controls how your rival fights back.
 
 ![One attack, playing on both screens at once](docs/pictures/A-one-attack.svg)
 

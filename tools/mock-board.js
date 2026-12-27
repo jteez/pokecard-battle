@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Pretends to be the board, so the phone page can be tested on a PC without hardware.
 //   node tools/mock-board.js        then open http://localhost:8788
-// It serves the page straight out of page.h and copies the rules and API in card-battle.ino.
+// It serves the page straight out of page.h and copies the rules and API in pokecard-battler.ino.
 // Cards are kept in memory only.
 //   FLAKY=0.3 node tools/mock-board.js   cuts 3 replies in 10 short, like poor Wi-Fi
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = 8788, PAGE = path.join(__dirname, '..', 'page.h');
 const SPECIAL = 3, MAX_ENERGY = 8;
-const HEAL = 1, ENERGY = 2, ASLEEP = 3, BLOCKED = 6, BURNED = 8, HURTS_SELF = 9, DRAINS = 10, RESTS = 11;   // Effect in card-battle.ino
+const HEAL = 1, ENERGY = 2, ASLEEP = 3, BLOCKED = 6, BURNED = 8, HURTS_SELF = 9, DRAINS = 10, RESTS = 11;   // Effect in pokecard-battler.ino
 let slots = [], me = null, opp = null, phase = 'idle', won = false;
 
 const page = () => fs.readFileSync(PAGE, 'utf8').split('R"=====(')[1].split(')====="')[0];

@@ -2,6 +2,9 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.13.0
+Called **Pokecard Battler**, after the Barcode Battler. Backups made under the old name still work.
+
 ## 0.12.1
 A fair fight no longer picks a hopeless rival when none of your cards is a good match. It says so, and takes you to the
 setting for using every card there is.

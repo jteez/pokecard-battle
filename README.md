@@ -1,6 +1,6 @@
-# Card Battle
+# Pokecard Battler
 
-**Your real Pokémon cards, fighting a rival that lives in a tiny screen.**
+**Your real Pokémon cards, up against a rival that lives in a tiny screen.**
 
 Look up a card on your phone, and it goes into battle against a small, cheap board with its own display. The
 board plays the other side: it picks its moves, shows the fight in two colours, keeps the score and remembers
@@ -38,7 +38,7 @@ that evening.
    `https://arduino.esp8266.com/stable/package_esp8266com_index.json`. Then install **esp8266** in the Boards Manager.
    Built and tested with version 3.1.2.
 2. Install three libraries: **Adafruit GFX**, **Adafruit SSD1306** and **ArduinoJson** (version 7).
-3. Download this project into a folder called `card-battle`, and open `card-battle.ino`.
+3. Download this project into a folder called `pokecard-battler` (the name matters to Arduino), and open `pokecard-battler.ino`.
 4. Choose these under **Tools**, then upload:
 
 | Setting | Value |
@@ -118,9 +118,9 @@ notices and sends the full-size page.
 
 | What | Where |
 |---|---|
-| Battle rules | `card-battle.ino`, `tools/mock-board.js`, and `playTurn()` in `page.h` |
-| Attack effects (`fxShape`) and type symbols | `card-battle.ino` and `page.h` |
-| Animation times | `MS_...` in `card-battle.ino`, `STEP` in `page.h` |
+| Battle rules | `pokecard-battler.ino`, `tools/mock-board.js`, and `playTurn()` in `page.h` |
+| Attack effects (`fxShape`) and type symbols | `pokecard-battler.ino` and `page.h` |
+| Animation times | `MS_...` in `pokecard-battler.ino`, `STEP` in `page.h` |
 
 **Pictures of the little screen:** `node tools/screenshot.js <board address> screen.svg`. Add a number to take
 several in a row.

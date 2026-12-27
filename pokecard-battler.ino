@@ -1,4 +1,4 @@
-// Card Battle - Pokemon card battles between your phone and an ESP8266 with a small OLED.
+// Pokecard Battler - Pokemon card battles between your phone and an ESP8266 with a small OLED.
 // Copyright (C) 2026 James Thomsit
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -33,12 +33,12 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.12.1"
+#define FW_VERSION "0.13.0"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
 
-#define HOST_NAME "cardbattle"   // http://cardbattle.local
+#define HOST_NAME "pokecard"     // http://pokecard.local
 
 // --- Wi-Fi timing ---
 #define AP_AFTER_MS       30000   // no Wi-Fi for this long -> open the setup hotspot
@@ -1156,7 +1156,7 @@ void drawWaiting() {
       display.setCursor(54, 46); display.print(joined ? AP_ADDRESS : apName.c_str());
     }
   } else {
-    drawBanner("Card battle", 1000);
+    drawBanner("Pokecard Battler", 1000);
     drawWrapped(("Joining " + String(cfg.ssid) + "...").c_str(), 0, 24, 21, 3);
   }
 }
@@ -1389,7 +1389,7 @@ void wifiTick() {
 // Web: setup pages
 // ---------------------------------------------------------------------------------------------
 const char SETUP_HEAD[] PROGMEM = R"=====(<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Card Battle setup</title><style>
+<title>Pokecard Battler setup</title><style>
 body{font-family:ui-monospace,Menlo,Consolas,monospace;background:#9bbc0f;color:#0f380f;padding:14px;max-width:440px;margin:auto;font-size:16px;line-height:1.4}
 h1{font-size:1.3em}label{display:block;margin-top:16px;font-weight:bold}
 input{width:100%;box-sizing:border-box;padding:12px;font:inherit;border:3px solid #0f380f;background:#e3eeb4;color:#0f380f;border-radius:0}
@@ -1403,7 +1403,7 @@ bool onHotspot() { return apActive && server.client().localIP() == apIP; }
 void sendSetupPage() {
   String h = FPSTR(SETUP_HEAD);
   h.reserve(h.length() + 2600);
-  h += "<h1>Card Battle Wi-Fi setup</h1>";
+  h += "<h1>Pokecard Battler Wi-Fi setup</h1>";
   if (WiFi.status() == WL_CONNECTED) h += "<p>On <b>" + htmlEsc(cfg.ssid) + "</b> as " + WiFi.localIP().toString() + "</p>";
   else if (strlen(cfg.ssid) && wifiResult.length()) h += "<p class='bad'>Last try to join <b>" + htmlEsc(cfg.ssid) + "</b>: " + wifiResult + "</p>";
   h += "<form method='POST' action='/setup'>";
@@ -1922,7 +1922,7 @@ bool findScreen() {
 
 void setup() {
   Serial.begin(115200);
-  Serial.println("\nCard Battle " FW_VERSION);
+  Serial.println("\nPokecard Battler " FW_VERSION);
   Serial.println("Last restart: " + ESP.getResetInfo());
   randomSeed(ESP.random());
 
@@ -1932,7 +1932,7 @@ void setup() {
   display.setTextWrap(false);
   display.clearDisplay();
   display.setTextColor(WHITE);
-  display.setCursor(31, 0); display.print("CARD BATTLE");
+  display.setCursor(16, 0); display.print("POKECARD BATTLER");
   display.setCursor(0, 28); display.print("Loading cards...");
   display.display();
 

@@ -13,7 +13,7 @@
 constexpr char PAGE_HTML[] PROGMEM = R"=====(<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#c8c4bd"><title>Card Battle</title>
+<meta name="theme-color" content="#c8c4bd"><title>Pokecard Battler</title>
 <style>
 :root{--ink:#0f380f;--mid:#306230;--lcd:#9bbc0f;--pale:#dfeba0;--fade:#567311;--shell:#c8c4bd;--shade:#a5a098;--bezel:#53546a;--btn:#8f1f52;--navy:#23265e;
 --big:"Press Start 2P",ui-monospace,Menlo,Consolas,monospace;--txt:"VT323",ui-monospace,Menlo,Consolas,monospace}
@@ -136,7 +136,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
 </style>
 <script id="lettering">try{if(localStorage.fonts)document.head.appendChild(document.createElement('style')).textContent=localStorage.fonts}catch(e){}</script></head><body>
 <div class="shell">
-<header><h1>CARD<br>BATTLE</h1><div id="worth" aria-live="polite"><small>&nbsp;</small><b>&nbsp;</b></div></header>
+<header><h1>POKECARD<br>BATTLER</h1><div id="worth" aria-live="polite"><small>&nbsp;</small><b>&nbsp;</b></div></header>
 <nav aria-label="Main"><button data-go="battle">Battle</button><button data-go="cards">Cards</button><button id="snd"></button><button data-go="more">More</button></nav>
 <div class="bezel"><main>
 
@@ -287,7 +287,7 @@ async function pence(v){const p=v.pricing;if(!p)return 0;const r=await rates(),c
   for(const k of keys){const usd=tp[k]?.marketPrice;if(usd&&r.USD)return Math.round(usd*r.USD*100)}return 0}
 
 // ---- turning a database card into a battle card ----
-// What an attack with no damage number really does, read from its text. Same list as Effect in card-battle.ino:
+// What an attack with no damage number really does, read from its text. Same list as Effect in pokecard-battler.ino:
 // 1 heal, 2 energy, 3 asleep, 4 paralysed, 5 confused, 6 blocked, 7 poisoned, 8 burned
 function special(text,cost){
   const t=(text||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\u2019/g,"'").replace(/<[^>]*>|\([^)]*\)/g,' '),has=r=>r.test(t);let m;
@@ -301,7 +301,7 @@ function special(text,cost){
   if(has(/next turn|during your opponent/)){if(has(/can't (attack|use)|prevent (all|any)|takes? no damage|does nothing/))return{effect:6,flip,amount:0};if(has(/less damage|reduced by|damage is reduced/))return{effect:6,flip:1,amount:0};if(has(/more damage|base damage/))return ready(2)}
   if(has(/energy/)&&has(/attach|move[^.]*energy|gain[^.]*energy/)&&!has(/discard[^.]*opponent/))return ready(has(/up to [2-9]|any number|as many|each of|\b[2-5]\b[^.]*energy|energy cards/)?2+!has(/each of/):2);
   return ready(1)}   // needs a deck, a bench or something else we don't have: get ready for the next attack instead
-// What an attack does besides its damage: one effect, the most important first. See Effect in card-battle.ino:
+// What an attack does besides its damage: one effect, the most important first. See Effect in pokecard-battler.ino:
 // 1 heals itself, 3-8 as in special(), 9 hurts itself, 10 uses up all its energy, 11 has to rest next turn.
 // flip: 1 = only on heads, 2 = the whole attack does nothing on tails, 3 = only on tails
 function extra(text){
@@ -388,7 +388,7 @@ function go(t){if(t==='add'&&tab!=='add'){addFrom=tab;$('find').reset();lookUp()
 $('back').onclick=()=>go(addFrom);$('pickStop').onclick=()=>go('battle');
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 
-// ---- attack effects: the same shapes as fxShape in card-battle.ino, so change both together ----
+// ---- attack effects: the same shapes as fxShape in pokecard-battler.ino, so change both together ----
 const FX=['Colorless','Grass','Fire','Water','Lightning','Psychic','Fighting','Darkness','Metal','Fairy','Dragon'],HEAL=11,CHARGE=12;
 const fxRnd=(i,n)=>{let v=Math.imul(i,2654435761);v^=v>>>15;v=Math.imul(v,2246822519);v^=v>>>13;return(v>>>0)%n};
 function fxShape(fx,t,ms,box,cut){
@@ -472,7 +472,7 @@ function setSound(on){sound=on;keep('sound',on?'on':'off');if(on){wake();[784,10
 $('snd').onclick=()=>{setSound(!sound);toast(sound?'Sound on':'Sound off')};$('sound').onchange=e=>setSound(e.target.checked);
 $('vol').oninput=e=>{keep('volume',e.target.value);setVol()};$('vol').onchange=()=>{if(sound&&wake())thump({})};drawSound();
 
-// ---- type symbols: 11x11 pixels, 3 hex digits a row, in FX order. TYPE_ICON in card-battle.ino is the same set ----
+// ---- type symbols: 11x11 pixels, 3 hex digits a row, in FX order. TYPE_ICON in pokecard-battler.ino is the same set ----
 const SYMBOLS=('0200200700707ff3fe1fc1fc38e306202'+
   '00603e0fe1fa3f63ee3dc3bc3782e0400'+
   '0200600700f41f61fe3de38e38e1dc0f8'+
@@ -607,7 +607,7 @@ const enter=()=>{if(sound&&state.phase==='ready'){const{me,opp}=state;cry(me.car
 $('fightBtn').onclick=guard(async()=>{$('log').replaceChildren();state=await api('/api/fight',{});drawBattle();scrollTo(0,0);enter()});
 
 // How even is it? Play the match many times, with both sides choosing the way the board does.
-// Same rules as opponentTurn() and strike() in card-battle.ino.
+// Same rules as opponentTurn() and strike() in pokecard-battler.ino.
 function playTurn(a,d){a.e=Math.min(8,a.e+1);const rest=a.rest;a.rest=0;if(a.miss===1){a.miss=2;return}a.miss=0;const rnd=n=>Math.floor(Math.random()*n),can=[];let best=0,later=0;
   a.c.attacks.forEach((m,i)=>{if(rest===255||rest===i+1||(!m.damage&&((m.effect||1)===1?a.hp===a.c.hp:m.effect===2?a.e>6:m.effect<7?d.miss:d.hurt>=m.amount))||(m.effect===9&&!m.flip&&a.hp<=m.amount&&d.hp>m.damage))return;if(m.cost<=a.e){can.push(i);best=Math.max(best,m.damage)}else later=Math.max(later,m.damage)});
   if(!can.length||(later>best&&rnd(100)<35)){a.e=Math.min(8,a.e+1);return}
@@ -717,11 +717,11 @@ async function working(title,total,job){const d=$('ask'),bar=el('progress',{max:
   try{return await job(n=>{bar.value=n;t.textContent=`${n} of ${total}`})}finally{d.removeEventListener('cancel',stop);d.close()}}
 $('backup').onclick=guard(async()=>{await refresh();if(!state.count)return toast('There are no cards to back up yet.');
   const cards=await working('Backing up',state.count,async tick=>{const all=[];for(let from=0;from>=0;){const r=await api(`/api/cards?from=${from}&n=10&sprites=1`);all.push(...r.cards.map(({slot,...c})=>c));from=r.next;tick(all.length)}return all});
-  const url=URL.createObjectURL(new Blob([JSON.stringify({app:'card-battle',version:1,saved:new Date().toISOString(),cards})],{type:'application/json'}));
-  const a=el('a',{href:url,download:`card-battle-${new Date().toISOString().slice(0,10)}.json`});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);toast(`${cards.length} cards saved to your phone's downloads.`)});
+  const url=URL.createObjectURL(new Blob([JSON.stringify({app:'pokecard-battler',version:1,saved:new Date().toISOString(),cards})],{type:'application/json'}));
+  const a=el('a',{href:url,download:`pokecard-battler-${new Date().toISOString().slice(0,10)}.json`});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);toast(`${cards.length} cards saved to your phone's downloads.`)});
 $('restore').onclick=()=>$('file').click();
 $('file').onchange=guard(async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;let j;try{j=JSON.parse(await f.text())}catch{}
-  if(j?.app!=='card-battle'||!Array.isArray(j.cards)||!j.cards.every(c=>c&&typeof c.name==='string'))throw new Error("That isn't a Card Battle backup file.");
+  if(!['pokecard-battler','card-battle'].includes(j?.app)||!Array.isArray(j.cards)||!j.cards.every(c=>c&&typeof c.name==='string'))throw new Error("That isn't a Pokecard Battler backup file.");
   await refresh();const how=!state.count?'add':await ask('Restore '+j.cards.length+' cards?',`Saved ${new Date(j.saved).toLocaleDateString('en-GB')}. The board has ${state.count} now.`,['Add to what\'s there','add'],['Replace everything','replace'],['Cancel','']);
   if(!how)return;
   if(how==='replace'&&await ask('Delete the '+state.count+' cards on the board first?','They will be gone unless they are in a backup.',['Cancel','no'],['Delete and restore','yes'])!=='yes')return;

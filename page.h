@@ -109,7 +109,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pix
 .moves.wait .move{background:none;border-color:var(--fade);color:var(--fade);opacity:1}.moves.wait .sym{opacity:.6}
 .move.poor{background:none;border-color:var(--fade);color:var(--fade);opacity:1}.need{color:var(--ink);font-size:17px}.also{font-size:17px;line-height:1}
 details{border-top:2px solid var(--ink)}summary{cursor:pointer;font-size:20px;padding:8px 0}
-.drops{margin-top:4px}.drops ul{margin:0 0 10px;padding-left:18px;font-size:19px}.drops li{margin-bottom:4px}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;border-top:2px solid var(--ink)}.foot>details{border:0}.foot>details[open]{flex-basis:100%}.foot .link{padding:8px 0}
+.drops details{margin-left:12px}.drops details:first-of-type{border-top:0}.drops ul{margin:0 0 10px;padding-left:18px;font-size:19px}.drops li{margin-bottom:4px}
 .legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;font-size:18px;margin-bottom:10px}.legend h3{grid-column:1/-1;font:400 18px/1 var(--txt);margin:4px 0 0;text-decoration:underline}
 .log:empty::before{content:"Nothing yet."}
 .tick{display:flex;align-items:center;gap:10px;font-size:20px}.tick input{appearance:auto;-webkit-appearance:auto;width:26px;min-height:26px;flex:none;accent-color:var(--ink)}
@@ -132,6 +133,9 @@ dialog::backdrop{background:rgba(35,38,94,.75)}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));margin:auto;max-width:440px;background:var(--ink);color:var(--pale);padding:12px 14px;z-index:9}
 progress{width:100%;height:18px;accent-color:var(--ink)}
 [hidden]{display:none!important}
+/* phones up to about 800 high: a battle fits without scrolling */
+@media(max-height:830px){.shell{padding:8px 8px calc(8px + env(safe-area-inset-bottom))}nav{padding:4px 0 8px}nav [data-go],#snd{min-height:42px}.bezel{padding:10px}main{padding:9px 10px}
+ .scene{gap:7px}.box{padding:5px 8px}.bar{margin:4px 0 3px}.tab{padding:5px 7px 4px}.chips{margin-top:3px}.say{padding:6px 10px;min-height:58px;font-size:21px}.move{min-height:54px;padding:5px 9px}.moves{gap:6px}summary{padding:6px 0}.foot .link{padding:6px 0}}
 @media(prefers-reduced-motion:reduce){.slot.empty i,.tab.now i{animation:none}.bar i,.pv canvas:first-child{transition:none}}
 </style>
 <script id="lettering">try{if(localStorage.fonts)document.head.appendChild(document.createElement('style')).textContent=localStorage.fonts}catch(e){}</script></head><body>
@@ -152,7 +156,8 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
   <div class="say" id="say" aria-live="polite"></div>
   <div class="moves" id="moves"></div>
   <div class="stack" id="after" hidden><button class="btn" id="again">Rematch</button><button class="btn alt" id="newOpp">New rival</button><button class="btn alt" id="newBattle">New battle</button></div>
-  <div class="drops"><details><summary>Symbols</summary><div class="legend" id="legend"></div></details>
+  <div class="foot"><details class="drops"><summary>Help and log</summary>
+  <details><summary>Symbols</summary><div class="legend" id="legend"></div></details>
   <details><summary>How to play</summary><ul>
    <li>Get the other Pok&eacute;mon's HP down to 0 to win.</li>
    <li>&#9679; is energy. You both gain 1 a turn, and attacks spend it.</li>
@@ -161,8 +166,8 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
    <li>A + attack flips a coin for a bonus. A &times; attack hits 1 to 3 times.</li>
    <li>Moves with no damage heal, add energy, or stop the other one: asleep, paralysed, confused or blocked means it misses a turn. Poison and burns hurt every turn.</li>
    <li>Some attacks do something else too, or have a price, such as hurting itself. <b>Heads</b> and <b>tails</b> mean a coin decides.</li></ul></details>
-  <details><summary>Battle log</summary><ol class="log" id="log"></ol></details></div>
-  <button class="link" id="quit">Leave this battle</button>
+  <details><summary>Battle log</summary><ol class="log" id="log"></ol></details></details>
+  <button class="link" id="quit">Leave this battle</button></div>
  </div>
 </section>
 

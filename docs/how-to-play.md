@@ -2,8 +2,8 @@
 
 [Back to the front page](../README.md)
 
-Choose a card for each side, then press **Fight!** Each can come from your cards, be looked up, or be random. You only
-need one card of your own to start: the game can find it a fair rival from every card there is.
+Choose a card for each side, then press **Fight!** Each can come from your cards, be looked up, or be random. You don't
+need any cards of your own to start: the game can pick for both sides.
 
 ## The rules
 

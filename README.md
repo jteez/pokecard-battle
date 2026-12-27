@@ -8,9 +8,17 @@ see what your collection is worth. **No app, no account, no paywall.**
 
 ![The little screen and a phone showing the same battle, with real cards beside them](docs/pictures/1-main.svg)
 
-Pick a card and find it a rival, from your own collection or from every Pokémon card there is. Then fight it out: your
-phone is the controller, and **your rival lives inside the ESP board,** with a Wi-Fi enabled processor smaller than a
-stamp that hosts the whole game server *and* controls how your rival fights back.
+There are loads of ways to play:
+
+- **Strictly your own cards.** Add the ones you really own, keep a running total of what they're worth, and battle them
+  against each other
+- **Your card against the world.** Find it a fair match from every Pokémon card there is, or hit **Surprise me** and take
+  your chances
+- **The fight you've always wanted.** Choose any card as your rival, whether you own it or not
+- **No cards? No problem.** Let the game pick for both sides
+
+Then fight it out: your phone is the controller, and **your rival lives inside the ESP board,** with a Wi-Fi enabled
+processor smaller than a stamp that hosts the whole game server *and* controls how your rival fights back.
 
 ![One attack, playing on both screens at once](docs/pictures/A-one-attack.svg)
 
@@ -24,7 +32,7 @@ stamp that hosts the whole game server *and* controls how your rival fights back
 
 - **Any of 21,000 real cards.** Just type the name. It copes with spelling mistakes
 - **Real attacks, read from the card.** Energy, weakness, sleep, poison, coin flips and knock-outs
-- **A fair fight, even if you only own one card.** Your phone plays each match 300 times first, to find a rival you could beat
+- **Fair really means fair.** Your phone plays each match 300 times first, to find a rival you could beat
 - **What's your collection worth?** Every card shows its current price, with a running total. It's a guide, not a
   valuation, because condition makes a big difference
 - **Your rival never forgets.** It keeps up to 1,600 cards, with every win and loss, and remembers them all between

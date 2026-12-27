@@ -77,6 +77,9 @@ your own to start: the game can find it a fair rival from every card there is.
 - **Weak** and **resists** turn black when they count in this battle. A button shows what an attack will really do, like `30 ▸ 60`
 - Attacks can put the other side to sleep, poison it, heal, or have a price, such as hurting the attacker
 
+Walk away from a battle and the board keeps it. After two minutes it shows the code to scan again, and any phone on
+your Wi-Fi can carry on. For now that means anyone on your Wi-Fi can play with it, or change your cards.
+
 It isn't the full card game. There's no deck or bench, so attacks that need one give a little energy instead, and
 "more damage for each..." attacks just do their basic damage.
 

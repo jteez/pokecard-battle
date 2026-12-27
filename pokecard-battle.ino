@@ -33,7 +33,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.13.1"
+#define FW_VERSION "0.13.2"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -52,6 +52,7 @@ const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define RESULT_MS         60000   // how long "You win" stays before the ready screen comes back
 #define SEND_PATIENCE_MS  8000    // how long to wait on a poor Wi-Fi link before giving up on a reply
 #define PHONE_GONE_MS     30000   // no word from the phone page for this long -> back to the connect screen
+#define BATTLE_WAIT_MS    120000  // the same during a battle, which is kept so any phone can carry on with it
 
 // --- Battle ---
 #define MAX_ENERGY   8
@@ -975,6 +976,7 @@ void drawFx(int fx, bool onMe, int t, int ms) {
 }
 
 bool phoneHere() { return phoneSeenMs && millis() - phoneSeenMs < PHONE_GONE_MS; }
+bool battleWaiting() { return phase == PH_READY && millis() - phoneSeenMs > BATTLE_WAIT_MS; }
 
 void phoneCheckedIn() {
   if (!phoneHere()) { phoneSinceMs = millis(); Serial.println("Phone page open"); }
@@ -1147,7 +1149,7 @@ void drawWaiting() {
   if (WiFi.status() == WL_CONNECTED && !(apActive && apHoldStartMs)) {
     String ip = WiFi.localIP().toString();
     String cards = String(cardCount) + (cardCount == 1 ? " card GBP " : " cards GBP ") + pounds(totalPence);
-    drawBanner(!storageOk ? "Set flash to FS:2MB" : cardCount && millis() / 4000 % 3 == 2 ? cards.c_str() : "Scan to join battle", 1000);
+    drawBanner(battleWaiting() ? (millis() / 3000 % 2 ? "Battle waiting!" : "Scan to carry on") : !storageOk ? "Set flash to FS:2MB" : cardCount && millis() / 4000 % 3 == 2 ? cards.c_str() : "Scan to join battle", 1000);
     drawQr("HTTP://" + ip);
     display.setCursor(54, 18); display.print("Use Wi-Fi:");
     drawWrapped(oledText(cfg.ssid).c_str(), 54, 28, 12, 2);
@@ -1226,6 +1228,8 @@ void drawScreen() {
     drawResult();
   } else if (phase == PH_IDLE && (me.in || opp.in) && phoneHere()) {
     drawSetup();
+  } else if (battleWaiting()) {
+    drawWaiting();
   } else if (phase == PH_READY) {
     drawOpponentBand();
     drawSprite(0, (now / 600) % 2);

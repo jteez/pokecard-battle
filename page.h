@@ -224,9 +224,9 @@ async function pool(list,n,f){const out=[];let i=0;await Promise.all(Array.from(
 async function api(path,body){
   // Poor Wi-Fi loses replies, so ask again quietly. Safe for every request: moves are numbered.
   let r,j,tries=0;for(;;){try{r=await fetch(path,{signal:AbortSignal.timeout(10000),cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});j=await r.json();break}
-    catch{if(++tries>=5)throw new Error("Lost touch with your rival. Check it has power and this phone is on the same Wi-Fi, then try again.");if(tries===3)toast('Slow Wi-Fi. Still trying...');await sleep(250*tries)}}
+    catch{if(++tries>=5)throw new Error("Lost touch with your rival. Check it has power and is connected to the Wi-Fi.");if(tries===3)toast('Slow Wi-Fi. Still trying...');await sleep(250*tries)}}
   if(tries&&r.status===404&&path.endsWith('/delete'))return{};   // the first go worked, only its reply was lost
-  if(!r.ok||j.error)throw new Error(j.error||'The ESP said '+r.status);return j}
+  if(!r.ok||j.error)throw new Error(j.error||`Something went wrong (${r.status}). Try again, or restart your rival by unplugging it.`);return j}
 function ask(title,text,...buttons){return new Promise(done=>{const d=$('ask');d.replaceChildren(el('div',{className:'sheet'},el('h2',{},title),el('p',{},text),el('div',{className:'stack'},...buttons.map(([label,value],i)=>el('button',{className:'btn'+(i?' alt':''),onclick:()=>{d.close(value)}},label)))));d.returnValue='';d.onclose=()=>done(d.returnValue);d.showModal()})}
 
 // ---- card database ----
@@ -740,7 +740,7 @@ $('backup').onclick=guard(async()=>{await refresh();if(!state.count)return toast
 $('restore').onclick=()=>$('file').click();
 $('file').onchange=guard(async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;let j;try{j=JSON.parse(await f.text())}catch{}
   if(!['pokecard-battle','card-battle'].includes(j?.app)||!Array.isArray(j.cards)||!j.cards.every(c=>c&&typeof c.name==='string'))throw new Error("That isn't a Pokecard Battle backup file.");
-  await refresh();const how=!state.count?'add':await ask('Restore '+j.cards.length+' cards?',`Saved ${new Date(j.saved).toLocaleDateString('en-GB')}. Your ESP has ${state.count} now.`,['Add to what\'s there','add'],['Replace everything','replace'],['Cancel','']);
+  await refresh();const how=!state.count?'add':await ask('Restore '+j.cards.length+' cards?',`Saved ${new Date(j.saved).toLocaleDateString('en-GB')}. You have ${state.count} card${state.count===1?'':'s'} now.`,['Add to what\'s there','add'],['Replace everything','replace'],['Cancel','']);
   if(!how)return;
   if(how==='replace'&&await ask('Delete the '+state.count+' cards on your ESP first?','They will be gone unless they are in a backup.',['Cancel','no'],['Delete and restore','yes'])!=='yes')return;
   let done=0;try{await working('Restoring',j.cards.length,async tick=>{if(how==='replace')await api('/api/cards/clear',{confirm:'delete all cards'});for(const c of j.cards){await api('/api/cards',c);tick(++done)}})}

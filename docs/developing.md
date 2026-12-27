@@ -2,10 +2,10 @@
 
 [Back to the front page](../README.md)
 
-**No board?** Run `node tools/mock-board.js` and open `http://localhost:8788`. It pretends to be the board, and
+**No ESP?** Run `node tools/mock-board.js` and open `http://localhost:8788`. It pretends to be one, and
 `FLAKY=0.3` makes it drop replies like bad Wi-Fi.
 
-**Changing the page:** edit `page.h`, then run `node tools/pack-page.js` before uploading. If you forget, the board
+**Changing the page:** edit `page.h`, then run `node tools/pack-page.js` before uploading. If you forget, the ESP
 notices and sends the full-size page.
 
 ## Keep these in step
@@ -30,4 +30,4 @@ In the Serial Monitor, at 115200 with newline:
 
 ## Pictures of the little screen
 
-`node tools/screenshot.js <board address> screen.svg` saves exactly what it's showing. Add a number to take several in a row.
+`node tools/screenshot.js <its address> screen.svg` saves exactly what it's showing. Add a number to take several in a row.

@@ -2,15 +2,15 @@
 
 ### Like a Tamagotchi that fights back
 
-Battle your real Pokémon TCG cards against a rival that lives on a tiny Wi-Fi board with a retro two-colour screen.
+Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-Fi gadget with a retro two-colour screen.
 Look up any of 21,000 cards on your phone, fight with sound and animation on both screens, and see what your
 collection is worth. **No app, no account, no paywall.**
 
-![The board and a phone showing the same battle, with real cards beside them](docs/pictures/1-main.svg)
+![The little screen and a phone showing the same battle, with real cards beside them](docs/pictures/1-main.svg)
 
 Pick a card and find it a rival, from your own collection or from every Pokémon card there is. Then fight it out: your
-phone is the controller, and the board is your opponent. **The rival really is in the box.** The board hosts the whole
-game *and* plays against you.
+phone is the controller, and **your rival lives inside an ESP8266,** a Wi-Fi chip smaller than a stamp that hosts the
+whole game *and* fights back.
 
 ![One attack, playing on both screens at once](docs/pictures/A-one-attack.svg)
 
@@ -18,7 +18,7 @@ game *and* plays against you.
 
 <table>
 <tr><td width="50%"><img src="docs/pictures/2-close-up.svg" alt="The little screen in the middle of an attack"></td>
-<td width="50%"><img src="docs/pictures/3-how-small.svg" alt="The board held between finger and thumb"></td></tr>
+<td width="50%"><img src="docs/pictures/3-how-small.svg" alt="Your rival, held between finger and thumb"></td></tr>
 <tr><td align="center">Two colours, 128 dots wide, and full of character</td><td align="center">Your rival, actual size: small</td></tr>
 </table>
 
@@ -27,7 +27,8 @@ game *and* plays against you.
 - **A fair fight, even if you only own one card.** Your phone plays each match 300 times first, to find a rival you could beat
 - **What's your collection worth?** Every card shows its current price, with a running total. It's a guide, not a
   valuation, because condition makes a big difference
-- **It remembers.** Up to 1,600 cards are kept on the board, with every win and loss
+- **Your rival never forgets.** It keeps up to 1,600 cards, with every win and loss, and remembers them all between
+  power-downs
 
 ## Make your own
 
@@ -48,7 +49,8 @@ yet. [What the names mean](docs/setup.md#which-board)
 
 ## How it works
 
-The board has about 80 KB of memory, so the phone does the heavy lifting.
+The ESP has just 80 KB of working memory (RAM), and 4 MB of storage for the game and your cards. So the phone does the
+heavy lifting.
 
 ```mermaid
 flowchart LR
@@ -58,7 +60,7 @@ flowchart LR
   end
   T[(TCGdex<br>PokéAPI)] --> A
   B -->|288 bytes| E
-  subgraph E[ESP8266 board]
+  subgraph E["Your rival, the ESP8266"]
     F[Rules and rival] --> G[Little screen]
     F --> H[(Saved cards)]
   end
@@ -67,21 +69,20 @@ flowchart LR
 
 Some of the fun problems along the way:
 
-- **A whole game in 33 KB.** It's one web page, squashed and served from the board
+- **A whole game in 33 KB.** It's one web page, squashed and served by the ESP
 - **Sprites that stay readable in one colour.** Three tones from a checkerboard dither, in 288 bytes
 - **Fading on a screen that can't dim.** Pixels switch off in an even pattern
 - **Bad Wi-Fi never costs you a turn.** Moves are numbered, so the phone can safely ask again
-- **Codes to scan, drawn by the board,** small enough for a strip of screen 48 dots high
+- **Codes to scan, drawn by the ESP,** small enough for a strip of screen 48 dots high
 - **A set-up page that pops up on modern Android phones.** That took a hotspot at 4.3.2.1. At the usual 192.168.4.1, the
   phone looked up its internet check but never asked for the page
 
 ## How it started
 
-<img src="docs/pictures/5-hoodie.svg" width="300" align="right" alt="Hands holding the board, in front of a Commodore hoodie">
+<img src="docs/pictures/5-hoodie.svg" width="300" align="right" alt="Hands holding the little screen, in front of a Commodore hoodie">
 
 Christmas Day 2026. A Commodore Christmas hoodie, a [Barcode Battler](https://en.wikipedia.org/wiki/Barcode_Battler)
-spotted in a charity shop for £10, a young cousin who loves Pokémon, and a chat about what you could do with a little
-Wi-Fi board.
+spotted in a charity shop for £10, a young cousin who loves Pokémon, and a chat about ESP projects.
 
 The Barcode Battler turned the barcodes on your shopping into fighters. What if this did the same with your cards?
 
@@ -102,15 +103,15 @@ The first battle was won that evening. The name was the cousin's idea.
 
 | | |
 |---|---|
-| [Set it up](docs/setup.md) | Putting it on the board, first use, and what to do if something doesn't work |
+| [Set it up](docs/setup.md) | Putting the game on your ESP, first use, and what to do if something doesn't work |
 | [How to play](docs/how-to-play.md) | The rules, and how they differ from the real card game |
-| [Work on it](docs/developing.md) | Running it without a board, and what to keep in step |
+| [Work on it](docs/developing.md) | Running it without an ESP, and what to keep in step |
 | [What's changed](CHANGELOG.md) | Version by version |
 
 ## How AI was used
 
 Most of the code was written by Claude, Anthropic's AI model, working in Claude Code. James Thomsit had the idea,
-decided what to build and what to leave out, tested it on the real board, and sent plenty of it back to be done again.
+decided what to build and what to leave out, tested it on the real thing, and sent plenty of it back to be done again.
 The commits credit both.
 
 ## Licence and thanks

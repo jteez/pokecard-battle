@@ -24,7 +24,7 @@ Random uses every card there is, and doesn't add them to yours. To use only your
 
 ## If you walk away
 
-The board keeps the battle. After two minutes it shows the code to scan again, and any phone on your Wi-Fi can carry on.
+Your rival waits for you. After two minutes it shows the code to scan again, and any phone on your Wi-Fi can carry on.
 
 ## How it differs from the real card game
 

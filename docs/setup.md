@@ -24,7 +24,7 @@ doesn't run on it yet.
 So far it's only been tested on an HW-364. IdeaSpark v3.2 boards should work, because the game finds the screen's pins by
 itself, but nobody has tried one. iPhones haven't been tried either.
 
-## Put it on the board
+## Put the game on your ESP
 
 1. In the Arduino IDE, add ESP8266 support: **File > Preferences**, and paste this into *Additional boards manager URLs*:
    `https://arduino.esp8266.com/stable/package_esp8266com_index.json`. Then install **esp8266** in the Boards Manager.
@@ -43,8 +43,8 @@ itself, but nobody has tried one. iPhones haven't been tried either.
 
 <img src="scan-to-start.png" width="240" alt="The little screen, asking you to scan a code to start">
 
-1. Point your phone's camera at the code on the little screen. It joins the board's own Wi-Fi, `poke1`.
-   (If another board is setting up nearby, this one is `poke2`, and so on.)
+1. Point your phone's camera at the code on the little screen. It joins the ESP's own Wi-Fi, `poke1`.
+   (If another one is being set up nearby, this one is `poke2`, and so on.)
 2. Tap **Sign in to Wi-Fi network** when it appears. If it doesn't, scan the new code on the screen.
 3. Pick your home Wi-Fi and type its password.
 4. Put your phone back on your home Wi-Fi, and scan the code again. That opens the game.
@@ -54,17 +54,17 @@ The set-up Wi-Fi has no password, so set it up somewhere you'd be happy typing y
 ## If something doesn't work
 
 **The phone says "timed out" or "can't be reached".** On newer Android phones, Chrome asks to "connect to nearby devices"
-before it opens anything on your own network, and the board counts. Allow it. To change it later, go to
+before it opens anything on your own network, and the ESP counts. Allow it. To change it later, go to
 Settings > Apps > Chrome > Permissions > Nearby devices.
 
 **The little screen stays blank, or keeps an old picture.** Open the Serial Monitor at 115200. It says whether the screen
 was found.
 
-**The computer can't see the board.** Try another USB cable. Many only carry power.
+**The computer can't see the ESP.** Try another USB cable. Many only carry power.
 
 ## Changing the Wi-Fi
 
-Hold the board's FLASH button for 4 seconds. If your Wi-Fi goes away, `poke1` opens by itself after 30 seconds, and
+Hold the FLASH button for 4 seconds. If your Wi-Fi goes away, `poke1` opens by itself after 30 seconds, and
 closes again when the Wi-Fi is back.
 
 ## Keeping your cards safe

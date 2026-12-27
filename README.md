@@ -50,8 +50,8 @@ yet. [What the names mean](docs/setup.md#which-board)
 1. Download this project into a folder called `pokecard-battle`, and open `pokecard-battle.ino` in the
    Arduino IDE
 2. Add ESP8266 support and three libraries, choose your board, and upload
-3. Scan the code on the little screen with your phone, then enter your home Wi-Fi name and password
-4. Once your phone is back on the same Wi-Fi, scan the new code and start fighting
+3. Once it boots, scan the QR code on the little screen with your phone, then enter your home Wi-Fi name and password
+4. Once your phone is back on the same Wi-Fi, scan the new QR code and start fighting
 
 **[Full instructions, step by step](docs/setup.md)**
 
@@ -64,17 +64,18 @@ heavy lifting.
 
 ```mermaid
 flowchart LR
-  C[Your card] --> P
-  subgraph P[Phone browser]
-    A[Looks up the card] --> B[Shrinks the picture to 48x48 dots, one colour]
+  T[(TCGdex<br>PokéAPI)] <--> B
+  subgraph P[Your phone]
+    A[Enter a card<br>to look up] --> B[Fetch its details,<br>picture and sprite]
+    B --> C[Shrink the sprite to<br>48x48 dots, one colour]
+    U[Battle screen<br>and controls]
   end
-  T[(TCGdex<br>PokéAPI)] --> A
-  B -->|288 bytes| E
   subgraph E["Your rival, the ESP8266"]
-    F[Rules and rival] --> G[Little screen]
-    F --> H[(Saved cards)]
+    H[(Saved cards<br>and scores)] <--> F[Rules and rival]
+    F --> G[Little screen]
   end
-  F <-->|every move| P
+  C -->|once per card| H
+  U <-->|every move| F
 ```
 
 Some of the fun problems along the way:
@@ -84,8 +85,8 @@ Some of the fun problems along the way:
 - **Fading on a screen that can't dim.** Pixels switch off in an even pattern
 - **Bad Wi-Fi never costs you a turn.** Moves are numbered, so the phone can safely ask again
 - **Codes to scan, drawn by the ESP,** small enough for a strip of screen 48 dots high
-- **A set-up page that pops up on modern Android phones.** That took a hotspot at 4.3.2.1. At the usual 192.168.4.1, the
-  phone looked up its internet check but never asked for the page
+- **Getting "Sign in to Wi-Fi" to pop up.** Phones are fussy about networks they don't know. On ours, the trick was giving
+  the ESP the address 4.3.2.1 instead of the usual 192.168.4.1
 
 ## How it started
 
@@ -107,7 +108,7 @@ The first battle was won that evening. The name was the cousin's idea.
 - **It isn't the full card game.** There's no deck or bench, so attacks that need one give a little energy instead
 - **Your phone needs the internet** to look up new cards and prices. Battles between saved cards work without it
 - **Anyone on your Wi-Fi can play with your ESP,** change your cards, etc. Pairing it with one phone, and locking it, is
-  on the to-do list
+  on the to-do list, so that your collection is really yours
 
 ## Read more
 
@@ -118,11 +119,13 @@ The first battle was won that evening. The name was the cousin's idea.
 | [Work on it](docs/developing.md) | Running it without an ESP, and what to keep in step |
 | [What's changed](CHANGELOG.md) | Version by version |
 
-## How AI was used
+## How it was made
 
-Most of the code was written by Claude, Anthropic's AI model, working in Claude Code. James Thomsit had the idea,
-decided what to build and what to leave out, tested it on the real thing, and sent plenty of it back to be done again.
-The commits credit both.
+The idea, the decisions and the testing are mine. Claude, Anthropic's AI, wrote most of the code to my brief, much as a
+product manager works with a developer. Plenty of it went back to be done again, and some of the best ideas came out of the
+back and forth.
+
+James Thomsit
 
 ## Licence and thanks
 

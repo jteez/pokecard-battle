@@ -31,3 +31,8 @@ In the Serial Monitor, at 115200 with newline:
 ## Pictures of the little screen
 
 `node tools/screenshot.js <its address> screen.svg` saves exactly what it's showing. Add a number to take several in a row.
+
+## The set-up Wi-Fi
+
+Android only shows "Sign in to Wi-Fi network" if its internet check gets redirected. With the ESP at the usual 192.168.4.1,
+our phone looked up the check's address but never asked for the page. At 4.3.2.1 it did.

@@ -43,16 +43,16 @@ itself, but nobody has tried one. iPhones haven't been tried either.
 
 <img src="scan-to-start.png" width="240" alt="The little screen, asking you to scan a code to start">
 
-1. Point your phone's camera at the code on the little screen. It joins the ESP's own Wi-Fi, `poke1`.
+1. Point your phone's camera at the QR code on the little screen. It joins the ESP's own Wi-Fi, `poke1`.
    (If another one is being set up nearby, this one is `poke2`, and so on.)
-2. Tap **Sign in to Wi-Fi network** when it appears. If it doesn't, scan the new code on the screen.
+2. Tap **Sign in to Wi-Fi network** when it appears. If it doesn't, scan the new QR code on the screen.
 3. Pick your home Wi-Fi and type its password.
 4. `poke1` closes by itself, and your phone goes back to your usual Wi-Fi. If it doesn't, choose it in your phone's
    settings.
-5. Tap **Open the game**, or scan the new code on the little screen.
+5. Tap **Open the game**, or scan the new QR code on the little screen.
 
 After that, `http://pokecard.local` opens the game on most phones while they're on your Wi-Fi. If yours doesn't know it, scan
-the code or type the number under it.
+the QR code or type the number under it.
 
 **Why does it need my Wi-Fi?** So your phone and your rival can talk to each other. They both have to be on the same
 network. Your phone also uses it to look up cards on the internet, but the ESP never goes online itself.

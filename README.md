@@ -2,15 +2,15 @@
 
 ### Like a Tamagotchi that fights back
 
-Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-Fi gadget with a retro two-colour screen.
-Look up any of 21,000 cards on your phone, fight with sound and animation on both screens, and see what your
+Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-Fi enabled, USB-powered board
+with a retro two-colour screen. Look up any of 21,000 cards on your phone, fight with sound and animation on both screens, and see what your
 collection is worth. **No app, no account, no paywall.**
 
 ![The little screen and a phone showing the same battle, with real cards beside them](docs/pictures/1-main.svg)
 
 Pick a card and find it a rival, from your own collection or from every Pokémon card there is. Then fight it out: your
-phone is the controller, and **your rival lives inside an ESP8266,** a Wi-Fi chip smaller than a stamp that hosts the
-whole game *and* fights back.
+phone is the controller, and **your rival lives inside the ESP board,** with a Wi-Fi enabled processor smaller than a
+stamp that hosts the whole game server *and* controls how your rival fights back.
 
 ![One attack, playing on both screens at once](docs/pictures/A-one-attack.svg)
 

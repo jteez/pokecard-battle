@@ -49,8 +49,8 @@ yet. [What the names mean](docs/setup.md#which-board)
 
 ## How it works
 
-The ESP has just 80 KB of working memory (RAM), and 4 MB of storage for the game and your cards. So the phone does the
-heavy lifting.
+The ESP has just 80 KB of RAM to run the game in, plus 4 MB of storage to keep the game, your cards and their wins and
+losses. So the phone does the heavy lifting.
 
 ```mermaid
 flowchart LR

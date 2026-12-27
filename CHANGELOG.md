@@ -2,6 +2,9 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.13.1
+Random looks at every card there is unless you choose your own, so you can have a good fight with just one card.
+
 ## 0.13.0
 Called **Pokecard Battle**, named by a young player. Backups made under the old name still work.
 

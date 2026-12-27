@@ -68,7 +68,8 @@ The set-up Wi-Fi has no password, so set it up somewhere you'd be happy typing y
 
 ## How to play
 
-Choose a card for each side, then press **Fight!** Each can come from your cards, be looked up, or be random.
+Choose a card for each side, then press **Fight!** Each can come from your cards, be looked up, or be random. You only need one card of
+your own to start: the game can find it a fair rival from every card there is.
 
 - You both gain 1 energy a turn. Attacks spend the energy printed on the card
 - **Charge** skips your attack for 1 extra energy

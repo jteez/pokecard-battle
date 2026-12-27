@@ -2,6 +2,9 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.13.6
+Clearer messages when the connection drops, something goes wrong, or you restore a backup.
+
 ## 0.13.5
 Messages say "your rival" or "the ESP" instead of "the board".
 

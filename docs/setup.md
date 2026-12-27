@@ -49,7 +49,10 @@ itself, but nobody has tried one. iPhones haven't been tried either.
 3. Pick your home Wi-Fi and type its password.
 4. `poke1` closes by itself, and your phone goes back to your usual Wi-Fi. If it doesn't, choose it in your phone's
    settings.
-5. Scan the new code on the little screen. That opens the game.
+5. Tap **Open the game**, or scan the new code on the little screen.
+
+After that, `http://pokecard.local` opens the game on most phones while they're on your Wi-Fi. If yours doesn't know it, scan
+the code or type the number under it.
 
 **Why does it need my Wi-Fi?** So your phone and your rival can talk to each other. They both have to be on the same
 network. Your phone also uses it to look up cards on the internet, but the ESP never goes online itself.

@@ -129,7 +129,7 @@ player, aged 11, testing the rules and finding flaws along the way. The hard par
 leave out, and what wasn't good enough yet.
 
 I'm looking forward to your [suggestions](https://github.com/jteez/pokecard-battle/issues) and to making it better,
-though I can't promise how much time I'll have.
+though I can't promise how much time I'll have to make updates.
 
 James Thomsit
 

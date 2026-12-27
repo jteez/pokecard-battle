@@ -2,6 +2,9 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.13.5
+Messages say "your rival" or "the ESP" instead of "the board".
+
 ## 0.13.4
 Battles fit on a phone screen without scrolling. The three drop-downs are tucked under one, **Help and log**.
 

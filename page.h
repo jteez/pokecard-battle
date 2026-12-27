@@ -192,7 +192,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
 
 <section id="t-more" hidden>
  <h2>Backup</h2>
- <p>The cards live on the board. Save a copy to your phone now and then.</p>
+ <p>Your rival looks after your cards. Save a copy to your phone now and then.</p>
  <div class="stack"><button class="btn" id="backup">Back up to a file</button><button class="btn alt" id="restore">Restore from a file</button>
  <input type="file" id="file" accept=".json,application/json" hidden></div>
  <h2 style="margin-top:20px">Prices</h2><p>Prices are Cardmarket's typical selling price, turned into pounds. Condition and grading can change the value a lot.</p>
@@ -201,7 +201,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
  <label for="pool" style="margin-top:10px">Random cards come from</label><select id="pool"><option value="all">Every card there is</option><option value="mine">My cards</option></select>
  <h2 style="margin-top:20px">Sound</h2><label class="tick"><input type="checkbox" id="sound">Sound effects</label>
  <label for="vol" style="margin-top:10px">Volume</label><input type="range" id="vol" min="5" max="100" step="5">
- <h2 style="margin-top:20px">Board</h2><p id="info"></p><a href="/setup" style="color:inherit">Change Wi-Fi</a>
+ <h2 style="margin-top:20px">Your ESP</h2><p id="info"></p><a href="/setup" style="color:inherit">Change Wi-Fi</a>
  <button class="btn alt" id="full" style="margin-top:20px" hidden>Full screen</button>
 </section>
 </main></div>
@@ -224,9 +224,9 @@ async function pool(list,n,f){const out=[];let i=0;await Promise.all(Array.from(
 async function api(path,body){
   // Poor Wi-Fi loses replies, so ask again quietly. Safe for every request: moves are numbered.
   let r,j,tries=0;for(;;){try{r=await fetch(path,{signal:AbortSignal.timeout(10000),cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});j=await r.json();break}
-    catch{if(++tries>=5)throw new Error("Lost touch with the board. Check it has power and this phone is on the same Wi-Fi, then try again.");if(tries===3)toast('Slow Wi-Fi. Still trying...');await sleep(250*tries)}}
+    catch{if(++tries>=5)throw new Error("Lost touch with your rival. Check it has power and this phone is on the same Wi-Fi, then try again.");if(tries===3)toast('Slow Wi-Fi. Still trying...');await sleep(250*tries)}}
   if(tries&&r.status===404&&path.endsWith('/delete'))return{};   // the first go worked, only its reply was lost
-  if(!r.ok||j.error)throw new Error(j.error||'The board said '+r.status);return j}
+  if(!r.ok||j.error)throw new Error(j.error||'The ESP said '+r.status);return j}
 function ask(title,text,...buttons){return new Promise(done=>{const d=$('ask');d.replaceChildren(el('div',{className:'sheet'},el('h2',{},title),el('p',{},text),el('div',{className:'stack'},...buttons.map(([label,value],i)=>el('button',{className:'btn'+(i?' alt':''),onclick:()=>{d.close(value)}},label)))));d.returnValue='';d.onclose=()=>done(d.returnValue);d.showModal()})}
 
 // ---- card database ----
@@ -399,7 +399,7 @@ function go(t){if(t==='add'&&tab!=='add'){addFrom=tab;$('find').reset();lookUp()
   for(const s of['battle','add','cards','more'])$('t-'+s).hidden=s!==t;
   const at=t==='add'?addFrom:t;document.querySelectorAll('nav [data-go]').forEach(b=>b.dataset.go===at?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   scrollTo(0,0);showWorth();if(t==='cards')guard(loadCards)();if(t==='battle'&&!busy)guard(refresh)();if(t==='more')guard(async()=>{await refresh();
-    $('info').textContent=state.storage?`${state.count} of ${state.max} cards stored. Version ${state.fw}. On for ${Math.floor(state.uptime/60)} min, Wi-Fi signal ${state.signal>-60?'good':state.signal>-72?'fair':'weak'} (${state.signal}), ${state.wifiDrops} drop-outs, lowest power ${(state.mvMin/1000).toFixed(2)} V. Last start: ${state.started}.`:'The board has nowhere to store cards. Set Flash Size to 4MB (FS:2MB) and upload again.'})()}
+    $('info').textContent=state.storage?`${state.count} of ${state.max} cards stored. Version ${state.fw}. On for ${Math.floor(state.uptime/60)} min, Wi-Fi signal ${state.signal>-60?'good':state.signal>-72?'fair':'weak'} (${state.signal}), ${state.wifiDrops} drop-outs, lowest power ${(state.mvMin/1000).toFixed(2)} V. Last start: ${state.started}.`:'The ESP has nowhere to store cards. Set Flash Size to 4MB (FS:2MB) and upload again.'})()}
 $('back').onclick=()=>go(addFrom);$('pickStop').onclick=()=>go('battle');
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 
@@ -740,9 +740,9 @@ $('backup').onclick=guard(async()=>{await refresh();if(!state.count)return toast
 $('restore').onclick=()=>$('file').click();
 $('file').onchange=guard(async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;let j;try{j=JSON.parse(await f.text())}catch{}
   if(!['pokecard-battle','card-battle'].includes(j?.app)||!Array.isArray(j.cards)||!j.cards.every(c=>c&&typeof c.name==='string'))throw new Error("That isn't a Pokecard Battle backup file.");
-  await refresh();const how=!state.count?'add':await ask('Restore '+j.cards.length+' cards?',`Saved ${new Date(j.saved).toLocaleDateString('en-GB')}. The board has ${state.count} now.`,['Add to what\'s there','add'],['Replace everything','replace'],['Cancel','']);
+  await refresh();const how=!state.count?'add':await ask('Restore '+j.cards.length+' cards?',`Saved ${new Date(j.saved).toLocaleDateString('en-GB')}. Your ESP has ${state.count} now.`,['Add to what\'s there','add'],['Replace everything','replace'],['Cancel','']);
   if(!how)return;
-  if(how==='replace'&&await ask('Delete the '+state.count+' cards on the board first?','They will be gone unless they are in a backup.',['Cancel','no'],['Delete and restore','yes'])!=='yes')return;
+  if(how==='replace'&&await ask('Delete the '+state.count+' cards on your ESP first?','They will be gone unless they are in a backup.',['Cancel','no'],['Delete and restore','yes'])!=='yes')return;
   let done=0;try{await working('Restoring',j.cards.length,async tick=>{if(how==='replace')await api('/api/cards/clear',{confirm:'delete all cards'});for(const c of j.cards){await api('/api/cards',c);tick(++done)}})}
   catch(e){throw new Error(`Stopped after ${done} of ${j.cards.length} cards. ${e.message}`)}
   finally{mine=[];await refresh()}toast(`${done} cards restored.`);go('cards')});

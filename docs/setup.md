@@ -1,0 +1,60 @@
+# Set it up
+
+[Back to the front page](../README.md)
+
+## What you need
+
+- An ESP8266 board with a built-in 0.96" yellow and blue OLED, often sold as **HW-364** or **IdeaSpark ESP8266**
+- A USB cable that carries data, not just power
+- The [Arduino IDE](https://www.arduino.cc/en/software), a phone, and 2.4 GHz Wi-Fi
+
+So far it's only been tested on an HW-364. IdeaSpark v3.2 boards should work, because the game finds the screen's pins by
+itself, but nobody has tried one. iPhones haven't been tried either.
+
+## Put it on the board
+
+1. In the Arduino IDE, add ESP8266 support: **File > Preferences**, and paste this into *Additional boards manager URLs*:
+   `https://arduino.esp8266.com/stable/package_esp8266com_index.json`. Then install **esp8266** in the Boards Manager.
+   Built and tested with version 3.1.2.
+2. Install three libraries: **Adafruit GFX**, **Adafruit SSD1306** and **ArduinoJson** (version 7).
+3. Download this project into a folder called `pokecard-battle` (the name matters to Arduino), and open `pokecard-battle.ino`.
+4. Choose these under **Tools**, then upload:
+
+| Setting | Value |
+|---|---|
+| Board | NodeMCU 1.0 (ESP-12E Module) |
+| Flash Size | 4MB (FS:2MB OTA:~1019KB) |
+| Erase Flash | Only Sketch |
+
+## First use
+
+<img src="scan-to-start.png" width="240" alt="The little screen, asking you to scan a code to start">
+
+1. Point your phone's camera at the code on the little screen. It joins the board's own Wi-Fi, `poke1`.
+   (If another board is setting up nearby, this one is `poke2`, and so on.)
+2. Tap **Sign in to Wi-Fi network** when it appears. If it doesn't, scan the new code on the screen.
+3. Pick your home Wi-Fi and type its password.
+4. Put your phone back on your home Wi-Fi, and scan the code again. That opens the game.
+
+The set-up Wi-Fi has no password, so set it up somewhere you'd be happy typing your Wi-Fi password.
+
+## If something doesn't work
+
+**The phone says "timed out" or "can't be reached".** On newer Android phones, Chrome asks to "connect to nearby devices"
+before it opens anything on your own network, and the board counts. Allow it. To change it later, go to
+Settings > Apps > Chrome > Permissions > Nearby devices.
+
+**The little screen stays blank, or keeps an old picture.** Open the Serial Monitor at 115200. It says whether the screen
+was found.
+
+**The computer can't see the board.** Try another USB cable. Many only carry power.
+
+## Changing the Wi-Fi
+
+Hold the board's FLASH button for 4 seconds. If your Wi-Fi goes away, `poke1` opens by itself after 30 seconds, and
+closes again when the Wi-Fi is back.
+
+## Keeping your cards safe
+
+Cards survive power cuts and uploads. Choosing "All Flash Contents" or a different Flash Size wipes them, so use
+**More > Back up to a file** first.

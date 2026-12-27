@@ -29,20 +29,6 @@ game *and* plays against you.
   valuation, because condition makes a big difference
 - **It remembers.** Up to 1,600 cards are kept on the board, with every win and loss
 
-## How it started
-
-<img src="docs/pictures/5-hoodie.svg" width="300" align="right" alt="Hands holding the board, in front of a Commodore hoodie">
-
-Christmas Day 2026. A Commodore Christmas hoodie, a [Barcode Battler](https://en.wikipedia.org/wiki/Barcode_Battler)
-spotted in a charity shop for £10, a young cousin who loves Pokémon, and a chat about what you could do with a little
-Wi-Fi board.
-
-The Barcode Battler turned the barcodes on your shopping into fighters. What if this did the same with your cards?
-
-The first battle was won that evening. The name was the cousin's idea.
-
-<br clear="right">
-
 ## Make your own
 
 You need an ESP8266 board with a built-in 0.96" yellow and blue screen, sold as **HW-364** or **IdeaSpark ESP8266**,
@@ -86,7 +72,19 @@ Some of the fun problems along the way:
 - **A set-up page that pops up on modern Android phones.** That took a hotspot at 4.3.2.1. At the usual 192.168.4.1, the
   phone looked up its internet check but never asked for the page
 
-![The board from the side, with its pins, foam and cable](docs/pictures/6-honest.svg)
+## How it started
+
+<img src="docs/pictures/5-hoodie.svg" width="300" align="right" alt="Hands holding the board, in front of a Commodore hoodie">
+
+Christmas Day 2026. A Commodore Christmas hoodie, a [Barcode Battler](https://en.wikipedia.org/wiki/Barcode_Battler)
+spotted in a charity shop for £10, a young cousin who loves Pokémon, and a chat about what you could do with a little
+Wi-Fi board.
+
+The Barcode Battler turned the barcodes on your shopping into fighters. What if this did the same with your cards?
+
+The first battle was won that evening. The name was the cousin's idea.
+
+<br clear="right">
 
 ## Good to know
 

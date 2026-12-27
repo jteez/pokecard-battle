@@ -6,7 +6,7 @@ Look up a card on your phone, and it goes into battle against a small, cheap boa
 board plays the other side: it picks its moves, shows the fight in two colours, keeps the score and remembers
 your collection.
 
-<img src="docs/scan-to-start.png" width="332" alt="The little screen, asking you to scan a code to start">
+<img src="docs/scan-to-start.png" width="240" alt="The little screen, asking you to scan a code to start">
 
 It started on Christmas Day 2026, with a young cousin who loves Pokémon and a
 [Barcode Battler](https://en.wikipedia.org/wiki/Barcode_Battler) spotted in a charity shop. The first battle was won

@@ -186,7 +186,6 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
 </section>
 
 <section id="t-more" hidden>
- <button class="btn" id="full" style="margin-bottom:20px" hidden>Full screen</button>
  <h2>Backup</h2>
  <p>The cards live on the board. Save a copy to your phone now and then.</p>
  <div class="stack"><button class="btn" id="backup">Back up to a file</button><button class="btn alt" id="restore">Restore from a file</button>
@@ -198,6 +197,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
  <h2 style="margin-top:20px">Sound</h2><label class="tick"><input type="checkbox" id="sound">Sound effects</label>
  <label for="vol" style="margin-top:10px">Volume</label><input type="range" id="vol" min="5" max="100" step="5">
  <h2 style="margin-top:20px">Board</h2><p id="info"></p><a href="/setup" style="color:inherit">Change Wi-Fi</a>
+ <button class="btn alt" id="full" style="margin-top:20px" hidden>Full screen</button>
 </section>
 </main></div>
 </div>

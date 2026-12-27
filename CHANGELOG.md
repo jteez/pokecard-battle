@@ -2,6 +2,10 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.13.8
+The set-up Wi-Fi closes as soon as the ESP is on yours. The little screen then gives your phone a few seconds to go back to
+it before showing the code to play.
+
 ## 0.13.6
 Clearer messages when the connection drops, something goes wrong, or you restore a backup.
 

@@ -33,7 +33,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.13.6"
+#define FW_VERSION "0.13.8"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -43,7 +43,8 @@ const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 // --- Wi-Fi timing ---
 #define AP_AFTER_MS       30000   // no Wi-Fi for this long -> open the setup hotspot
 #define AP_RETRY_MS       60000   // with the hotspot up, retry the saved network this often
-#define AP_FORCE_OFF_MS   120000  // connected this long -> close the hotspot even if a phone is on it
+#define SETTLE_MS         14000   // after new Wi-Fi details work, wait this long before showing the code to play
+#define AP_LINGER_MS      4000    // on your Wi-Fi this long -> close the hotspot, so the phone goes back to that Wi-Fi too
 #define AP_HOLD_MS        180000  // hotspot opened with the button stays up this long
 #define JOIN_TIMEOUT_MS   20000
 #define SAVE_RETRY_MS     10000
@@ -1146,7 +1147,15 @@ void drawQr(const String& text) {
 // Nobody is playing yet: show how to connect. 1: join the board's own Wi-Fi. 2: open the set-up page.
 // 3, once it's on the home Wi-Fi: open the game.
 void drawWaiting() {
-  if (WiFi.status() == WL_CONNECTED && !(apActive && apHoldStartMs)) {
+  if (WiFi.status() == WL_CONNECTED && !apHoldStartMs && savedAtMs && connectedSinceMs && connectedSinceMs - savedAtMs < SAVE_RETRY_FOR_MS &&
+      millis() - connectedSinceMs < SETTLE_MS) {
+    // Scanning before the phone has left our hotspot would only time out
+    drawBanner("Connected!", 1000);
+    display.setCursor(0, 18); display.print("Wait for your phone");
+    display.setCursor(0, 28); display.print("to go back to:");
+    drawWrapped(oledText(cfg.ssid).c_str(), 0, 40, 21, 1);
+    display.setCursor(0, 55); display.print("Code to play in "); display.print((SETTLE_MS - (millis() - connectedSinceMs)) / 1000 + 1);
+  } else if (WiFi.status() == WL_CONNECTED && !(apActive && apHoldStartMs)) {
     String ip = WiFi.localIP().toString();
     String cards = String(cardCount) + (cardCount == 1 ? " card GBP " : " cards GBP ") + pounds(totalPence);
     drawBanner(battleWaiting() ? (millis() / 3000 % 2 ? "Battle waiting!" : "Scan to carry on") : !storageOk ? "Set flash to FS:2MB" : cardCount && millis() / 4000 % 3 == 2 ? cards.c_str() : "Scan to join battle", 1000);
@@ -1379,8 +1388,7 @@ void wifiTick() {
     }
     lastConnectedMs = now;
     bool held = apHoldStartMs && now - apHoldStartMs < AP_HOLD_MS;
-    if (apActive && !held && ((WiFi.softAPgetStationNum() == 0 && now - connectedSinceMs > 10000) ||
-                              now - connectedSinceMs > AP_FORCE_OFF_MS)) stopAP();
+    if (apActive && !held && !pendingConnect && now - connectedSinceMs > AP_LINGER_MS) stopAP();
   } else {
     if (connectedSinceMs) { wifiDrops++; Serial.println("Wi-Fi lost"); }
     connectedSinceMs = 0;
@@ -1416,7 +1424,7 @@ void sendSetupPage() {
   String h = FPSTR(SETUP_HEAD);
   h.reserve(h.length() + 2600);
   h += "<h1>Pokecard Battle Wi-Fi setup</h1>";
-  if (WiFi.status() == WL_CONNECTED) h += "<p>On <b>" + htmlEsc(cfg.ssid) + "</b> as " + WiFi.localIP().toString() + "</p>";
+  if (WiFi.status() == WL_CONNECTED) h += "<p>Already on <b>" + htmlEsc(cfg.ssid) + "</b>. Choose another below, or leave it as it is.</p>";
   else if (strlen(cfg.ssid) && wifiResult.length()) h += "<p class='bad'>Last try to join <b>" + htmlEsc(cfg.ssid) + "</b>: " + wifiResult + "</p>";
   h += "<form method='POST' action='/setup'>";
   h += "<label for='ssid'>Wi-Fi network</label><input id='ssid' name='ssid' required maxlength='32' value='" + htmlEsc(cfg.ssid) + "' autocomplete='off' autocapitalize='none' autocorrect='off' spellcheck='false'>";
@@ -1454,8 +1462,8 @@ void handleSetupSave() {
   ssid.trim();
   if (!ssid.length()) { server.send(400, "text/plain", "Enter a Wi-Fi network"); return; }
   String h = FPSTR(SETUP_HEAD);
-  h += "<h1>Saved</h1><p>Joining <b>" + htmlEsc(ssid) + "</b>.</p><ol><li>Put your phone back on your home Wi-Fi.</li>"
-       "<li>Open the address on the little screen, or <b>http://" HOST_NAME ".local</b></li></ol>"
+  h += "<h1>Saved</h1><p>Joining <b>" + htmlEsc(ssid) + "</b>.</p><ol><li>" + apName + " will close by itself. Your phone should go back to your usual Wi-Fi. If it doesn't, choose it in your phone's settings.</li>"
+       "<li>Scan the new code on the little screen, or open <b>http://" HOST_NAME ".local</b></li></ol>"
        "<p class='hint'>If the screen still says to join " + apName + " after a minute, the network or password was wrong. Join it and try again.</p></body></html>";
   server.send(200, "text/html", h);
   WiFi.disconnect(false);

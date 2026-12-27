@@ -99,7 +99,7 @@ Pokémon, and a chat with his dad about ESP projects.
 
 The Barcode Battler turned the barcodes on your shopping into fighters. What if this did the same with your cards?
 
-The first battle was won that evening. The name was the cousin's idea.
+The first battle was won that evening.
 
 <br clear="right">
 
@@ -125,9 +125,9 @@ The first battle was won that evening. The name was the cousin's idea.
 
 The idea, product development and testing are mine. Claude, Anthropic's AI, wrote most of the code to my brief.
 
-Getting to this starting point took dozens of rounds of building, testing on the real thing and refining, with its first
-player, aged 11, testing the rules and finding flaws along the way. The hard part was deciding what to build, what to
-leave out, and what wasn't good enough yet.
+Getting to this starting point took dozens of rounds of building, testing on the real thing and refining, with its
+first player, aged 11, testing the rules, finding flaws and even settling the name along the way. The hard part was
+deciding what to build, what to leave out, and what wasn't good enough yet.
 
 I'm looking forward to your [suggestions](https://github.com/jteez/pokecard-battle/issues) and to making it better,
 though I can't promise how much time I'll have to make updates.

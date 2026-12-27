@@ -69,7 +69,7 @@ flowchart LR
   subgraph P[Your phone]
     A[Enter a card<br>to look up] --> B[Fetch its details,<br>picture and sprite]
     B --> C[Shrink the sprite to<br>48x48 dots, one colour]
-    U[Battle screen<br>and controls]
+    U[Battle screen, controls,<br>sounds and settings]
   end
   subgraph E["Your rival, the ESP8266"]
     H[(Saved cards<br>and scores)] <--> F[Rules and rival]

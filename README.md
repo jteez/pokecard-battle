@@ -1,4 +1,4 @@
-# Pokecard Battle
+# Pokécard Battle
 
 ### The whole Pokémon card universe. One tiny opponent.
 
@@ -12,7 +12,15 @@ see what your collection is worth. **No app, no account, no paywall.**
 <img src="docs/pictures/pick-a-card.jpg" width="180" alt="A phone showing a collection of cards and their prices. Above it, the little screen shows Gengar and says: Now pick your card to fight me!">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="docs/pictures/one-attack.webp" width="180" alt="A battle playing on both screens. Gengar attacks, then Charizard knocks it out in a burst of flames.">
 </p>
 
-There are loads of ways to play:
+## How it goes
+
+1. **Add a few of your own cards.** Six favourites is plenty
+2. **Battle your Pokémon cards against Pokémon from the whole universe.** The game finds each of them a fair rival from
+   21,000 cards
+3. **Build your collection by adding more of your actual cards.** Every card keeps its own wins and losses, and you can
+   see what the whole collection is worth. You can even sort by the most valuable
+
+**Then try the other ways to play:**
 
 - **Strictly your own cards.** Add the ones you really own, keep a running total of what they're worth, and battle them
   against each other

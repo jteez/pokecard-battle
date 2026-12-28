@@ -50,7 +50,7 @@ yet. [What the names mean](docs/setup.md#which-board)
 3. Once it boots, scan the QR code on the little screen with your phone, then enter your home Wi-Fi name and password
 4. Once your phone is back on the same Wi-Fi, scan the new QR code and start fighting
 
-<p align="center"><img src="docs/scan-to-start.png" width="220" alt="The little screen with a QR code. It says: Scan to start. Join my Wi-Fi: poke1"></p>
+<p align="center"><img src="docs/pictures/scan-to-start.png" width="220" alt="The little screen with a QR code. It says: Scan to start. Join my Wi-Fi: poke1"></p>
 
 **[Full instructions, step by step](docs/setup.md)**
 

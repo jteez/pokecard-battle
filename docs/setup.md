@@ -79,7 +79,7 @@ the QR code or type the number under it.
 **Why does it need my Wi-Fi?** So your phone and your rival can talk to each other. They both have to be on the same
 network. Your phone also uses it to look up cards on the internet, but the ESP never goes online itself.
 
-The set-up Wi-Fi has no password, so set it up somewhere you'd be happy typing your Wi-Fi password.
+The temporary 'set-up' Wi-Fi has no password, so set it up somewhere you'd be happy typing your Wi-Fi password.
 
 ## If something doesn't work
 

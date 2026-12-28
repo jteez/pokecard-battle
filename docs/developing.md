@@ -36,3 +36,24 @@ In the Serial Monitor, at 115200 with newline:
 
 Android only shows "Sign in to Wi-Fi network" if its internet check gets redirected. With the ESP at the usual 192.168.4.1,
 our phone looked up the check's address but never asked for the page. At 4.3.2.1 it did.
+
+## The diagram on the front page
+
+`docs/pictures/how-it-works.svg` is a picture of this. To change it, edit this and export it again from
+[mermaid.live](https://mermaid.live).
+
+```mermaid
+flowchart LR
+  T[(TCGdex<br>PokéAPI)] <--> B
+  subgraph P[Your phone]
+    A[Enter a card<br>to look up] --> B[Fetch its details,<br>picture and sprite]
+    B --> C[Shrink the sprite to<br>48x48 dots, one colour]
+    U[Battle screen, controls,<br>sounds and settings]
+  end
+  subgraph E["Your rival, the ESP8266"]
+    H[(Saved cards<br>and scores)] <--> F[Rules and rival]
+    F --> G[Little screen]
+  end
+  C -->|once per card| H
+  U <-->|every move| F
+```

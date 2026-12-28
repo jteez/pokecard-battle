@@ -59,21 +59,7 @@ yet. [What the names mean](docs/setup.md#which-board)
 The ESP has just 80 KB of working memory (RAM), and 4 MB of storage for the game and your cards. So the phone does the
 heavy lifting.
 
-```mermaid
-flowchart LR
-  T[(TCGdex<br>PokéAPI)] <--> B
-  subgraph P[Your phone]
-    A[Enter a card<br>to look up] --> B[Fetch its details,<br>picture and sprite]
-    B --> C[Shrink the sprite to<br>48x48 dots, one colour]
-    U[Battle screen, controls,<br>sounds and settings]
-  end
-  subgraph E["Your rival, the ESP8266"]
-    H[(Saved cards<br>and scores)] <--> F[Rules and rival]
-    F --> G[Little screen]
-  end
-  C -->|once per card| H
-  U <-->|every move| F
-```
+![Adding a card happens once: your phone looks it up on TCGdex and PokéAPI, shrinks the sprite to 48x48 dots, and saves it on the ESP8266. Every move goes between the battle screen on your phone and the rules on the ESP, which draws the little screen](docs/pictures/how-it-works.svg)
 
 Some of the fun problems along the way:
 

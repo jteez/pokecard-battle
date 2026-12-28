@@ -1971,7 +1971,7 @@ void setup() {
   display.setTextWrap(false);
   display.clearDisplay();
   display.setTextColor(WHITE);
-  display.setCursor(19, 0); display.print("POKECARD BATTLE");
+  display.setCursor(19, 0); display.print("POK\x90" "CARD BATTLE");
   display.setCursor(0, 28); display.print("Loading cards...");
   display.display();
 

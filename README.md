@@ -117,7 +117,7 @@ The first battle was won that evening.
 
 ## How it was made
 
-The idea, product development and testing are mine. Claude, Anthropic's AI, wrote most of the code to my brief.
+The idea, product development and testing are mine. Most of the code was written with AI, to my brief.
 
 Getting to this starting point took dozens of rounds of building, testing on the real thing and refining, with its
 first player, aged 11, testing the rules, finding flaws and even settling the name along the way. The hard part was

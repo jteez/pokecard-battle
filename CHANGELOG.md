@@ -3,6 +3,8 @@
 Built over Christmas 2026. Dates and times are in the commits.
 
 ## 0.13.9
+First public version.
+
 The set-up page has a link to the game, so you can open it without scanning again.
 
 ## 0.13.8
@@ -38,7 +40,7 @@ A fair fight no longer picks a hopeless rival when none of your cards is a good 
 setting for using every card there is.
 
 ## 0.12.0
-First public version. New front page, and a new greeting when a phone connects.
+A new front page, and a new greeting when a phone connects.
 
 ## 26 December 2026
 - **0.11** Attacks do everything the card says: sleep, poison, healing, and the price of the big ones. Cards with two weaknesses use both

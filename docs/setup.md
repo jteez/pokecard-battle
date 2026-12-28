@@ -22,8 +22,9 @@ One board can have three names on it:
 doesn't run on it yet.
 
 So far it's only been tested on an HW-364. IdeaSpark v3.2 boards should work, because the game finds the screen's pins by
-itself, but nobody has tried one. It's been
-played on Android and iPhone, but only set up from Android so far.
+itself, but nobody has tried one.
+
+It's been played on Android and iPhone, but only set up from Android so far.
 
 ## Put the game on your ESP
 
@@ -31,7 +32,8 @@ played on Android and iPhone, but only set up from Android so far.
    `https://arduino.esp8266.com/stable/package_esp8266com_index.json`. Then install **esp8266** in the Boards Manager.
    Built and tested with version 3.1.2.
 2. Install three libraries: **Adafruit GFX**, **Adafruit SSD1306** and **ArduinoJson** (version 7).
-3. Download this project into a folder called `pokecard-battle` (the name matters to Arduino), and open `pokecard-battle.ino`.
+3. On the front page, choose **Code > Download ZIP** and unzip it. **Rename the folder from `pokecard-battle-main` to
+   `pokecard-battle`,** because Arduino needs it to match, then open `pokecard-battle.ino`.
 4. Choose these under **Tools**, then upload:
 
 | Setting | Value |
@@ -75,8 +77,10 @@ was found.
 
 ## Changing the Wi-Fi
 
-Hold the FLASH button for 4 seconds. If your Wi-Fi goes away, `poke1` opens by itself after 30 seconds, and
-closes again when the Wi-Fi is back.
+Hold the FLASH button for 4 seconds to open `poke1`, then follow **First use** again. The ESP keeps your old Wi-Fi until
+you save a new one.
+
+If your Wi-Fi goes away, `poke1` opens by itself after 30 seconds, and closes again when the Wi-Fi is back.
 
 ## Keeping your cards safe
 

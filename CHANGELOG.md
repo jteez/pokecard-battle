@@ -2,6 +2,12 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.14.0
+Two names for two places: **your collection**, and **the Pokécard universe** for every other card.
+
+When you're choosing a card for a battle, ones that can't fight are greyed out at the end. You can still add one to your
+collection, and go straight back to choosing.
+
 ## 0.13.9
 First public version.
 

@@ -15,8 +15,8 @@ screens, and see what your collection is worth. **No app, no account, no paywall
 ## How it goes
 
 1. **Add a few of your own cards.** Six favourites is plenty
-2. **Battle your Pokémon cards against Pokémon from the whole universe.** The game finds each of them a fair rival from
-   thousands of cards
+2. **Battle your Pokémon cards against the Pokécard universe.** The game finds each of them a fair rival from thousands of
+   cards
 3. **Build your collection by adding more of your actual cards.** Every card keeps its own wins and losses, and you can
    see what the whole collection is worth. You can even sort by the most valuable
 
@@ -24,7 +24,7 @@ screens, and see what your collection is worth. **No app, no account, no paywall
 
 - **Strictly your own cards.** Add the ones you really own, keep a running total of what they're worth, and battle them
   against each other
-- **Your card against the world.** Find it a fair match from every Pokémon card there is, or hit **Surprise me** and take
+- **Your card against the world.** Find it a fair match from the Pokécard universe, or hit **Surprise me** and take
   your chances
 - **The fight you've always wanted.** Choose any card as your rival, whether you own it or not
 - **No cards? No problem.** Let the game pick for both sides

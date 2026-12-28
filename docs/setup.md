@@ -28,19 +28,36 @@ It's been played on Android and iPhone, but only set up from Android so far.
 
 ## Put the game on your ESP
 
-1. In the Arduino IDE, add ESP8266 support: **File > Preferences**, and paste this into *Additional boards manager URLs*:
-   `https://arduino.esp8266.com/stable/package_esp8266com_index.json`. Then install **esp8266** in the Boards Manager.
-   Built and tested with version 3.1.2.
-2. Install three libraries: **Adafruit GFX**, **Adafruit SSD1306** and **ArduinoJson** (version 7).
-3. On the front page, choose **Code > Download ZIP** and unzip it. **Rename the folder from `pokecard-battle-main` to
-   `pokecard-battle`,** because Arduino needs it to match, then open `pokecard-battle.ino`.
-4. Choose these under **Tools**, then upload:
+**Get the game**
+
+1. On the [front page](../README.md), choose **Code > Download ZIP**, then unzip it.
+2. **Rename the folder** from `pokecard-battle-main` to `pokecard-battle`. Arduino needs the folder and the file inside it to
+   have the same name. If it offers to make the folder for you, say no, because it leaves the other files behind.
+3. Open the Arduino IDE. Choose **File > Open**, go into that folder, and pick `pokecard-battle.ino`.
+
+**Get Arduino ready** (only needed once)
+
+4. Choose **File > Preferences**, and paste this into *Additional boards manager URLs*:
+   `https://arduino.esp8266.com/stable/package_esp8266com_index.json`
+5. Choose **Tools > Board > Boards Manager**, search for `esp8266`, and install it. The game was built with version 3.1.2.
+6. Choose **Tools > Manage Libraries**, and install **Adafruit GFX Library**, **Adafruit SSD1306** and **ArduinoJson**
+   (version 7). If it asks about installing other libraries they need, say yes.
+
+**Upload it**
+
+7. Plug the ESP into your computer.
+8. Under **Tools**, choose these:
 
 | Setting | Value |
 |---|---|
 | Board | NodeMCU 1.0 (ESP-12E Module) |
+| Port | The one that appears when you plug the ESP in |
 | Flash Size | 4MB (FS:2MB OTA:~1019KB) |
 | Erase Flash | Only Sketch |
+
+9. Press **Upload**, the arrow at the top left. It takes a minute or two.
+
+**It's worked when the little screen says "Scan to start".**
 
 ## First use
 
@@ -73,7 +90,11 @@ Settings > Apps > Chrome > Permissions > Nearby devices.
 **The little screen stays blank, or keeps an old picture.** Open the Serial Monitor at 115200. It says whether the screen
 was found.
 
-**The computer can't see the ESP.** Try another USB cable. Many only carry power.
+**No port appears when you plug the ESP in.** Try another USB cable first, because many only carry power. If that doesn't
+help, your computer may need the driver for the board's USB chip. On ours, that's a CH340.
+
+**Arduino says it can't find `page.h`.** The folder wasn't renamed, or only one file was moved. Unzip it again and start
+from step 2.
 
 ## Changing the Wi-Fi
 

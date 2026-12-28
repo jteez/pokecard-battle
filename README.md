@@ -3,8 +3,8 @@
 ### The whole Pokémon card universe. One tiny opponent.
 
 Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-Fi enabled, USB-powered board with a
-retro two-colour screen. Look up any of 21,000 cards on your phone, fight with sound and animation on both screens, and
-see what your collection is worth. **No app, no account, no paywall.**
+retro two-colour screen. Look up tens of thousands of cards on your phone, fight with sound and animation on both
+screens, and see what your collection is worth. **No app, no account, no paywall.**
 
 <p align="center"><img src="docs/pictures/challenger.jpg" width="421" alt="The board close up. Its little yellow and blue screen says: A challenger appears! Phone found! Pick a card to start"></p>
 
@@ -16,7 +16,7 @@ see what your collection is worth. **No app, no account, no paywall.**
 
 1. **Add a few of your own cards.** Six favourites is plenty
 2. **Battle your Pokémon cards against Pokémon from the whole universe.** The game finds each of them a fair rival from
-   21,000 cards
+   thousands of cards
 3. **Build your collection by adding more of your actual cards.** Every card keeps its own wins and losses, and you can
    see what the whole collection is worth. You can even sort by the most valuable
 
@@ -35,7 +35,7 @@ controls how your rival fights back.
 
 ## What you get
 
-- **Any of 21,000 real cards.** Just type the name. It copes with spelling mistakes
+- **Tens of thousands of real cards.** Just type the name. It copes with spelling mistakes
 - **Real attacks, read from the card.** Energy, weakness, sleep, poison, coin flips and knock-outs
 - **Fair really means fair.** Two cards with the same HP can still be hopelessly one-sided. So your phone plays 300
   lightning-quick practice matches against each possible rival, and picks one you could beat. It takes a second or two

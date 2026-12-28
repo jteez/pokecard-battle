@@ -6,7 +6,7 @@
 
 1. **Add a few of your own cards.** Six favourites is plenty
 2. **Battle your Pokémon cards against Pokémon from the whole universe.** The game finds each of them a fair rival from
-   21,000 cards
+   thousands of cards
 3. **Build your collection by adding more of your actual cards.** Every card keeps its own wins and losses, and you can
    see what the whole collection is worth. You can even sort by the most valuable
 

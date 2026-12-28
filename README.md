@@ -6,7 +6,7 @@ Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-
 retro two-colour screen. Look up any of 21,000 cards on your phone, fight with sound and animation on both screens, and
 see what your collection is worth. **No app, no account, no paywall.**
 
-![The board close up. Its little yellow and blue screen says: A challenger appears! Phone found! Pick a card to start](docs/pictures/challenger.jpg)
+<p align="center"><img src="docs/pictures/challenger.jpg" width="300" alt="The board close up. Its little yellow and blue screen says: A challenger appears! Phone found! Pick a card to start"></p>
 
 <p align="center">
 <img src="docs/pictures/pick-a-card.jpg" width="180" alt="A phone showing a collection of cards and their prices. Above it, the little screen shows Gengar and says: Now pick your card to fight me!">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="docs/pictures/one-attack.webp" width="180" alt="A battle playing on both screens. Gengar attacks, then Charizard knocks it out in a burst of flames.">

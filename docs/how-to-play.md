@@ -2,8 +2,8 @@
 
 [Back to the front page](../README.md)
 
-Choose a card for each side, then press **Fight!** Each can come from your cards, be looked up, or be random. You don't
-need any cards of your own to start: the game can pick for both sides.
+Choose a card for each side, then press **Fight!** Each can come from your cards, be looked up (from the internet via
+API), or be random. You don't need any cards of your own to start: the game can pick for both sides.
 
 <table>
 <tr>
@@ -26,14 +26,17 @@ need any cards of your own to start: the game can pick for both sides.
 
 ## Random rivals
 
-- **A fair fight** finds a card you have a real chance against. Your phone plays the match 300 times to check
+- **A fair fight** finds a card you have a real chance against. Your phone plays the match 300 times, within a
+  couple of seconds, to check that it's actually fair
 - **Surprise me** can be anything at all
 
-Random uses every card there is, and doesn't add them to yours. To use only your own cards, change it under **More**.
+Random uses every card there is in the universe (via API lookup), and doesn't add them to your collection. To pick
+randomly from only your own cards, change it under **More**.
 
 ## If you walk away
 
-Your rival waits for you. After two minutes it shows the code to scan again, and any phone on your Wi-Fi can carry on.
+If you lock your phone or do something else, your rival waits for you. After two minutes it shows the code to scan
+again, and any phone on your Wi-Fi can carry on.
 
 ## How it differs from the real card game
 

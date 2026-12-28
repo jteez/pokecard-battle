@@ -61,7 +61,7 @@ It's been played on Android and iPhone, but only set up from Android so far.
 
 ## First use
 
-<img src="scan-to-start.png" width="240" alt="The little screen, asking you to scan a code to start">
+<img src="pictures/scan-to-start.png" width="240" alt="The little screen, asking you to scan a code to start">
 
 1. Point your phone's camera at the QR code on the little screen. It joins the ESP's own Wi-Fi, `poke1`.
    (If another one is being set up nearby, this one is `poke2`, and so on.)
@@ -71,7 +71,7 @@ It's been played on Android and iPhone, but only set up from Android so far.
    settings.
 5. Tap **Open the game**, or scan the new QR code on the little screen.
 
-<img src="connected.png" width="240" alt="The little screen says: Connected! Wait for your phone to go back to: Your home Wi-Fi. Code to play in 9">
+<img src="pictures/connected.png" width="240" alt="The little screen says: Connected! Wait for your phone to go back to: Your home Wi-Fi. Code to play in 9">
 
 After that, `http://pokecard.local` opens the game on most phones while they're on your Wi-Fi. If yours doesn't know it, scan
 the QR code or type the number under it.

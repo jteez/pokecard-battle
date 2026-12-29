@@ -713,7 +713,7 @@ function showCard(c,{variants:vs,slot}={}){
       ...(fights(c)?useAs().map(([label,w],i)=>el('button',{className:'btn'+(i?' alt':''),onclick:run(async()=>use(w,w==='m'||slot!=null?{slot:await save()}:(await ready,{...c,sprite:toHex(sprite)})))},label)):[]),
       slot==null?el('button',{className:'btn alt',onclick:run(async()=>{slot=await save();if(picking&&fights(c))return toast(c.name+' is in your collection now.');d.close();if(picking)return toast(c.name+' is in your collection. Now choose one that can fight.');go(addFrom);toast(c.name+' added to your collection.')})},picking==='o'&&fights(c)?'Add to my collection too':'Add to my collection'):
         picking?null:el('button',{className:'btn alt',onclick:run(async()=>{if(await ask('Remove '+c.name+'?','Its wins and losses go too.',['Remove it','yes'],['Keep it','no'])!=='yes')return;await api('/api/cards/delete',{slot,id:c.id});mine=[];d.close();await refresh();await loadCards()})},'Remove from my collection'),
-      el('button',{className:'btn alt',onclick:()=>d.close()},picking&&!fights(c)?'Back to choosing':'Close'))));
+      el('button',{className:'btn alt',onclick:()=>d.close()},picking?'Back to choosing':'Close'))));
   d.showModal();d.scrollTop=0}
 
 // ---- collection ----

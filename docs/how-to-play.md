@@ -55,5 +55,13 @@ again, and any phone on your Wi-Fi can carry on.
 
 ## How it differs from the real card game
 
-There's no deck or bench, so attacks that need one give a little energy instead. "More damage for each..." attacks just
-do their basic damage. Energy is spent when you attack, rather than staying on the card.
+It's one card against one card, with no deck, bench or Prize cards. About 6 in 10 attacks do what's printed on the card. The
+rest are simplified:
+
+- An attack that needs a deck or a bench gives a little energy instead
+- A `+` attack flips a coin for its bonus, whatever the card says earns it
+- An attack that depends on something, such as "if your opponent is asleep", isn't checked yet
+- Energy is spent when you attack, rather than staying on the card
+
+Spotted one that's wrong? [Tell us which card](https://github.com/jteez/pokecard-battle/issues). Players have already found
+some of the best ones.

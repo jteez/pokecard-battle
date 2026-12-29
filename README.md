@@ -7,9 +7,8 @@ retro two-colour screen. Look up tens of thousands of cards on your phone, fight
 screens, and see what your collection is worth. **No app, no account, no paywall.**
 
 <p align="center">
-<img src="docs/pictures/main.jpg" width="294" alt="A real Mega Darkrai ex card on a table, next to a phone showing the same card in the game. Above them, the little screen shows Mega Darkrai and says: Now pick me an opponent!">&nbsp;&nbsp;
-<img src="docs/pictures/pick-a-card.jpg" width="155" alt="A phone showing a collection of cards and their prices. Above it, the little screen shows Gengar and says: Now pick your card to fight me!">&nbsp;&nbsp;
-<img src="docs/pictures/one-attack.webp" width="155" alt="A battle playing on both screens. Gengar attacks, then Charizard knocks it out in a burst of flames.">
+<img src="docs/pictures/main.jpg" width="340" alt="A real Mega Darkrai ex card on a table, next to a phone showing the same card in the game. Above them, the little screen shows Mega Darkrai and says: Now pick me an opponent!">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+<img src="docs/pictures/one-attack.webp" width="179" alt="A battle playing on both screens. Gengar attacks, then Charizard knocks it out in a burst of flames.">
 </p>
 
 ## How it goes

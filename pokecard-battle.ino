@@ -33,7 +33,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.13.9"
+#define FW_VERSION "0.14.0"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -1175,7 +1175,7 @@ void drawWaiting() {
       display.setCursor(54, 46); display.print(joined ? AP_ADDRESS : apName.c_str());
     }
   } else {
-    drawBanner("Pokecard Battle", 1000);
+    drawBanner("Pok\x90" "card Battle", 1000);   // \x90 is a capital E with its accent in the screen's own lettering
     drawWrapped(("Joining " + String(cfg.ssid) + "...").c_str(), 0, 24, 21, 3);
   }
 }
@@ -1409,7 +1409,7 @@ void wifiTick() {
 // Web: setup pages
 // ---------------------------------------------------------------------------------------------
 const char SETUP_HEAD[] PROGMEM = R"=====(<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pokecard Battle setup</title><style>
+<title>Pok&eacute;card Battle setup</title><style>
 body{font-family:ui-monospace,Menlo,Consolas,monospace;background:#9bbc0f;color:#0f380f;padding:14px;max-width:440px;margin:auto;font-size:16px;line-height:1.4}
 h1{font-size:1.3em}label{display:block;margin-top:16px;font-weight:bold}
 input{width:100%;box-sizing:border-box;padding:12px;font:inherit;border:3px solid #0f380f;background:#e3eeb4;color:#0f380f;border-radius:0}
@@ -1423,7 +1423,7 @@ bool onHotspot() { return apActive && server.client().localIP() == apIP; }
 void sendSetupPage() {
   String h = FPSTR(SETUP_HEAD);
   h.reserve(h.length() + 2600);
-  h += "<h1>Pokecard Battle Wi-Fi setup</h1>";
+  h += "<h1>Pok&eacute;card Battle Wi-Fi setup</h1>";
   if (WiFi.status() == WL_CONNECTED) h += "<p>Already on <b>" + htmlEsc(cfg.ssid) + "</b>. Choose another below, or leave it as it is.</p>";
   else if (strlen(cfg.ssid) && wifiResult.length()) h += "<p class='bad'>Last try to join <b>" + htmlEsc(cfg.ssid) + "</b>: " + wifiResult + "</p>";
   h += "<form method='POST' action='/setup'>";
@@ -1971,7 +1971,7 @@ void setup() {
   display.setTextWrap(false);
   display.clearDisplay();
   display.setTextColor(WHITE);
-  display.setCursor(19, 0); display.print("POKECARD BATTLE");
+  display.setCursor(19, 0); display.print("POK\x90" "CARD BATTLE");
   display.setCursor(0, 28); display.print("Loading cards...");
   display.display();
 

@@ -13,7 +13,7 @@
 constexpr char PAGE_HTML[] PROGMEM = R"=====(<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#c8c4bd"><title>Pokecard Battle</title>
+<meta name="theme-color" content="#c8c4bd"><title>Pok&eacute;card Battle</title>
 <style>
 :root{--ink:#0f380f;--mid:#306230;--lcd:#9bbc0f;--pale:#dfeba0;--fade:#567311;--shell:#c8c4bd;--shade:#a5a098;--bezel:#53546a;--btn:#8f1f52;--navy:#23265e;
 --big:"Press Start 2P",ui-monospace,Menlo,Consolas,monospace;--txt:"VT323",ui-monospace,Menlo,Consolas,monospace}
@@ -58,6 +58,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pix
 .tight{margin-top:8px;align-items:center}.tight span{flex:none;font-size:28px}.tight .mini{flex:none;width:52px;align-self:stretch}
 #found{margin:10px 0 6px}#found:empty{display:none}
 .kinds{display:flex;gap:6px;overflow-x:auto;margin:0 -12px 10px;padding:0 12px 4px;scrollbar-width:none}.kinds:empty{display:none}.kinds button{flex:none;background:var(--pale);border:3px solid var(--ink);padding:6px 9px;font-size:19px;line-height:1}.kinds button[aria-pressed=true]{background:var(--ink);color:var(--pale)}
+.tile.cant{opacity:.45}
 .tile .val{background:var(--ink);color:var(--pale);width:max-content;padding:1px 6px;margin-top:3px}
 
 .slots{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:7px;align-items:stretch;margin-bottom:12px}
@@ -140,7 +141,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
 </style>
 <script id="lettering">try{if(localStorage.fonts)document.head.appendChild(document.createElement('style')).textContent=localStorage.fonts}catch(e){}</script></head><body>
 <div class="shell">
-<header><h1>POKECARD<br>BATTLE</h1><div id="worth" aria-live="polite"><small>&nbsp;</small><b>&nbsp;</b></div></header>
+<header><h1>POK&Eacute;CARD<br>BATTLE</h1><div id="worth" aria-live="polite"><small>&nbsp;</small><b>&nbsp;</b></div></header>
 <nav aria-label="Main"><button data-go="battle">Battle</button><button data-go="cards">Cards</button><button id="snd"></button><button data-go="more">More</button></nav>
 <div class="bezel"><main>
 
@@ -174,7 +175,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
 <section id="t-add" hidden>
  <button class="link" id="back">&lsaquo; Back</button>
  <h2 id="addTitle">Add a card</h2>
- <p id="addNote" hidden>This one is just for the battle. It won't be added to your cards unless you ask.</p>
+ <p id="addNote" hidden>This one is just for the battle. It won't be added to your collection unless you ask.</p>
  <form id="find"><label for="nm">Name, plus corner number if needed</label><input id="nm" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Pikachu" enterkeyhint="search">
  <div class="row tight"><input id="num" inputmode="numeric" autocomplete="off" autocapitalize="characters" aria-label="Number from the corner of the card" placeholder="No. 58"><span aria-hidden="true">/</span><input id="tot" inputmode="numeric" autocomplete="off" autocapitalize="characters" aria-label="Out of" placeholder="102"><button type="button" class="mini" id="letters" aria-label="Letters in the number" aria-pressed="false">ABC</button></div>
  <button hidden></button></form>
@@ -184,7 +185,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
 </section>
 
 <section id="t-cards" hidden>
- <h2>My cards</h2>
+ <h2>My collection</h2>
  <button class="btn" data-go="add" style="margin-bottom:10px">Add a card</button>
  <div class="row" id="cardTools"><input id="filter" aria-label="Filter by name" placeholder="Filter by name" autocomplete="off"><select id="sort" aria-label="Sort by"><option value="new">Newest</option><option value="val">Value</option><option value="name">Name</option><option value="win">Wins</option></select></div>
  <p id="cardsMsg" style="margin-top:10px"></p><div class="grid" id="mine"></div>
@@ -198,7 +199,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
  <h2 style="margin-top:20px">Prices</h2><p>Prices are Cardmarket's typical selling price, turned into pounds. Condition and grading can change the value a lot.</p>
  <button class="btn alt" id="reprice">Update all prices</button>
  <h2 style="margin-top:20px">Battle</h2><label class="tick"><input type="checkbox" id="hints">Show weak, resists and real damage</label>
- <label for="pool" style="margin-top:10px">Random cards come from</label><select id="pool"><option value="all">Every card there is</option><option value="mine">My cards</option></select>
+ <label for="pool" style="margin-top:10px">Random cards come from</label><select id="pool"><option value="all">The Pok&eacute;card universe</option><option value="mine">My collection</option></select>
  <h2 style="margin-top:20px">Sound</h2><label class="tick"><input type="checkbox" id="sound">Sound effects</label>
  <label for="vol" style="margin-top:10px">Volume</label><input type="range" id="vol" min="5" max="100" step="5">
  <h2 style="margin-top:20px">Your ESP</h2><p id="info"></p><a href="/setup" style="color:inherit">Change Wi-Fi</a>
@@ -609,12 +610,12 @@ function drawSlots(){
   $('needs').textContent=!me&&!opp?'Choose a card for each side.':!me?'Now choose your card.':!opp?"Now choose your rival's card.":hintsOn()?forecast(me.card,opp.card):''}
 async function choose(w){
   const S=SIDE[w],other=state[SIDE[w==='m'?'o':'m'].key],mineOnly=poolMine();
-  const how=await ask(S.title,mineOnly?'Random picks from your own cards. To use every card there is, change it under More.':'Random picks from every Pok\u00e9mon card there is, and doesn\'t add it to yours. To use only your own cards, change it under More.',['From my cards','deck'],
-    ...(other?[[`Random: a fair fight for ${other.card.name}`,'fair']]:[]),['Random: surprise me','any'],[w==='o'?'Find a rival online':'Add a new card','add'],['Cancel','']);
+  const how=await ask(S.title,mineOnly?'Random picks from your collection. To use the whole Pok\u00e9card universe, change it under More.':'Random picks from the Pok\u00e9card universe, and doesn\'t add it to your collection. To use only your own cards, change it under More.',['From my collection','deck'],
+    ...(other?[[`Random: a fair fight for ${other.card.name}`,'fair']]:[]),['Random: surprise me','any'],[w==='o'?'From the universe':'Add one from the universe','add'],['Cancel','']);
   if(how==='deck'||how==='add'){picking=w;go(how==='deck'?'cards':'add')}
   else if(how){finding=w;drawSlots();let got;try{got=await randomCard(how==='fair'?other.card:null,other?.card.id,w==='o');if(typeof got!=='string')await use(w,got)}finally{finding=null;if(tab==='battle')await refresh()}
     if(typeof got!=='string')return;
-    const next=await ask('No match',got+' Random is set to use only your own cards.',['Change that setting','more'],['Pick another way','again'],['Cancel','']);
+    const next=await ask('No match',got+' Random is set to use only your collection.',['Change that setting','more'],['Pick another way','again'],['Cancel','']);
     if(next==='again')return choose(w);
     if(next==='more'){go('more');await sleep(50);$('pool').scrollIntoView({block:'center'});$('pool').focus()}}}
 async function use(w,body){   // body: {slot} for a saved card, or a whole card that isn't saved
@@ -657,20 +658,20 @@ async function randomCard(target,skip,first){
 // ---- finding a card ----
 let lettersOn=false,kind=null,seen=0,shown=[];
 $('letters').onclick=()=>{lettersOn=!lettersOn;for(const i of['num','tot'])$(i).inputMode=lettersOn?'text':'numeric';$('letters').textContent=lettersOn?'123':'ABC';$('letters').setAttribute('aria-pressed',String(lettersOn));$('num').focus()};
-function tile(c,img,lines,value,onclick){const pic=el('div',{className:'pic'});
+function tile(c,img,lines,value,onclick,cant){const pic=el('div',{className:'pic'});
   if(img)pic.append(el('img',{alt:'',loading:'lazy',onerror:()=>pic.replaceChildren(c.name),src:ART+img+'/low.webp'}));else pic.append(c.name);
-  const v=el('span',{className:'val'},value);const t=el('button',{className:'tile',onclick},pic,el('b',{},c.name+' ',sym(c.type||c.types?.[0])),...lines.map(l=>el('span',{},l)),v);t.val=v;return t}
+  const v=el('span',{className:'val'},value);const t=el('button',{className:'tile'+(cant?' cant':''),onclick},pic,el('b',{},c.name+' ',sym(c.type||c.types?.[0])),...lines.map(l=>el('span',{},l)),v);t.val=v;return t}
 // Prices and types come from the database one card at a time, so only fetch them for cards on screen
 const watcher=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;const t=e.target,c=t.card;watcher.unobserve(t);(async()=>{
-  try{await sleep(250);if(!t.isConnected)return;if(!c.category)Object.assign(c,await tcg('cards/'+c.id));t.val.textContent=money(await pence(variants(c)[0]));const m=sym(c.types?.[0]);if(m)t.querySelector('b').append(m)}catch{t.val.textContent='\u00a3 ?'}})()}),{rootMargin:'80px'});
+  try{await sleep(250);if(!t.isConnected)return;if(!c.category)Object.assign(c,await tcg('cards/'+c.id));if(picking&&!fights(toBattle(c)))t.classList.add('cant');t.val.textContent=money(await pence(variants(c)[0]));const m=sym(c.types?.[0]);if(m)t.querySelector('b').append(m)}catch{t.val.textContent='\u00a3 ?'}})()}),{rootMargin:'80px'});
 function addTiles(){const next=shown.slice(seen,seen+30);seen+=next.length;$('more').hidden=seen>=shown.length;
   $('hits').append(...next.map(({k,setKey,...c})=>{const t=tile(c,c.image.replace(ART,''),[c.setName,`${tidy(c.localId)}/${c.size}`],'...',guard(()=>openFound(c)));t.card=c;watcher.observe(t);return t}))}
 $('more').onclick=addTiles;
 let look=0;const lookUp=guard(async(keep)=>{const me=++look,text=$('nm').value,num=$('num').value,tot=$('tot').value;
   const clear=m=>{$('found').textContent=m;$('kinds').replaceChildren();$('hits').replaceChildren();$('inSet').hidden=$('more').hidden=true};
-  if(plain(text).length<2&&!num.trim()&&!/\d/.test(text)){kind=null;return clear('')}
+  if(plain(text).length<2&&!num.trim()&&!/\d/.test(text)){kind=null;return clear('The Pok\u00e9card universe is tens of thousands of real cards, looked up online at TCGdex.')}
   if(!keep)kind=null;
-  if(!listP&&!localStorage.cardList)clear('Getting the list of every card. This is only slow the first time...');
+  if(!listP&&!localStorage.cardList)clear('Fetching the Pok\u00e9card universe. This is only slow the first time...');
   let l;try{l=await cardList()}catch(e){if(me===look)clear('');throw e}if(me!==look)return;
   const{hits,near}=search(l,text,num,tot);
   if(!hits.length)return clear(`No card found for ${[text.trim(),num&&(tot?num+'/'+tot:num)].filter(Boolean).join(' ')}. Check the spelling${num?' and the number':''}.`);
@@ -707,12 +708,12 @@ function showCard(c,{variants:vs,slot}={}){
       el('div',{},...(fights(c)?[el('div',{className:'oled'},oled),el('p',{className:'cap'},'On the little screen')]:[]),
         el('p',{className:'cap'},`${c.set} ${c.number}`),slot!=null?el('p',{className:'cap'},c.variant+(fights(c)?`. Won ${c.wins}, lost ${c.losses}.`:'')):null)),
     vs&&vs.length>1?el('div',{style:'margin-top:10px'},el('label',{htmlFor:'ver'},'Which version is it?'),el('select',{id:'ver',onchange:guard(e=>{v=vs[e.target.value];ready=Promise.all([ready,pick()]);return ready})},...vs.map((x,i)=>el('option',{value:i},x.label)))):null,
-    el('ul',{className:'facts'},c.hp?li('HP',[c.hp+' ',...syms(c),' '+[c.type,c.type2].filter(Boolean).join(', ')]):li('This card can\'t fight, but you can keep it in your collection.',''),...c.attacks.map(a=>li([`${a.name} ${'\u25cf'.repeat(a.cost)}`,also(a)?el('small',{style:'display:block;font-size:17px'},also(a)):null],does(a))),c.weakType?li(['Weak to ',sym(c.weakType),' '+c.weakType],(c.weakMul?'\u00d7':'+')+c.weakVal):null,c.resType?li(['Resists ',sym(c.resType),' '+c.resType],'-'+c.resVal):null),
+    el('ul',{className:'facts'},c.hp?li('HP',[c.hp+' ',...syms(c),' '+[c.type,c.type2].filter(Boolean).join(', ')]):li('This card can\'t fight, but you can keep it in your collection.'+(picking?' For a battle, choose one that can.':''),''),...c.attacks.map(a=>li([`${a.name} ${'\u25cf'.repeat(a.cost)}`,also(a)?el('small',{style:'display:block;font-size:17px'},also(a)):null],does(a))),c.weakType?li(['Weak to ',sym(c.weakType),' '+c.weakType],(c.weakMul?'\u00d7':'+')+c.weakVal):null,c.resType?li(['Resists ',sym(c.resType),' '+c.resType],'-'+c.resVal):null),
     el('div',{className:'stack'},
       ...(fights(c)?useAs().map(([label,w],i)=>el('button',{className:'btn'+(i?' alt':''),onclick:run(async()=>use(w,w==='m'||slot!=null?{slot:await save()}:(await ready,{...c,sprite:toHex(sprite)})))},label)):[]),
-      slot==null?el('button',{className:'btn alt',onclick:run(async()=>{slot=await save();if(picking)return toast(c.name+' is in your cards now.');d.close();go(addFrom);toast(c.name+' added to your cards.')})},picking==='o'?'Add it to my cards too':'Add to my cards'):
-        picking?null:el('button',{className:'btn alt',onclick:run(async()=>{if(await ask('Remove '+c.name+'?','Its wins and losses go too.',['Remove it','yes'],['Keep it','no'])!=='yes')return;await api('/api/cards/delete',{slot,id:c.id});mine=[];d.close();await refresh();await loadCards()})},'Remove from my cards'),
-      el('button',{className:'btn alt',onclick:()=>d.close()},'Close'))));
+      slot==null?el('button',{className:'btn alt',onclick:run(async()=>{slot=await save();if(picking&&fights(c))return toast(c.name+' is in your collection now.');d.close();if(picking)return toast(c.name+' is in your collection. Now choose one that can fight.');go(addFrom);toast(c.name+' added to your collection.')})},picking==='o'&&fights(c)?'Add to my collection too':'Add to my collection'):
+        picking?null:el('button',{className:'btn alt',onclick:run(async()=>{if(await ask('Remove '+c.name+'?','Its wins and losses go too.',['Remove it','yes'],['Keep it','no'])!=='yes')return;await api('/api/cards/delete',{slot,id:c.id});mine=[];d.close();await refresh();await loadCards()})},'Remove from my collection'),
+      el('button',{className:'btn alt',onclick:()=>d.close()},picking?'Back to choosing':'Close'))));
   d.showModal();d.scrollTop=0}
 
 // ---- collection ----
@@ -725,9 +726,9 @@ let freshening=false;async function freshen(){const old=mine.filter(c=>(c.rules|
   for(const c of old)try{const f=await tcg('cards/'+c.id);if(!f)continue;const{attacks,rules,type2,weakType2,resType2}=toBattle(f),{cards:[now]}=await api(`/api/cards?from=${c.slot}&n=1&sprites=1`);if(now?.id!==c.id)continue;const more={attacks,rules,type2,weakType2,resType2};await api('/api/cards',{...now,...more});Object.assign(c,more)}catch(e){console.warn('Not updated',c.name,e)}
   freshening=false}
 function drawCards(){const f=squash($('filter').value),by={new:(a,b)=>b.slot-a.slot,val:(a,b)=>b.pence-a.pence,name:(a,b)=>a.name.localeCompare(b.name),win:(a,b)=>b.wins-a.wins}[$('sort').value];
-  const list=mine.filter(c=>squash(c.name).includes(f)).sort(by);$('cardTools').hidden=!mine.length;
+  const list=mine.filter(c=>squash(c.name).includes(f)).sort((a,b)=>(picking?fights(b)-fights(a):0)||by(a,b));   // choosing for a battle: fighters first$('cardTools').hidden=!mine.length;
   $('cardsMsg').textContent=!mine.length?'No cards yet. Add your first one.':f&&!list.length?'No cards with that name.':`${list.length} card${list.length===1?'':'s'}`;
-  $('mine').replaceChildren(...list.map(c=>tile(c,c.img,[c.number,c.wins||c.losses?`Won ${c.wins}, lost ${c.losses}`:''].filter(Boolean),money(c.pence),()=>showCard(c,{slot:c.slot}))))}
+  $('mine').replaceChildren(...list.map(c=>tile(c,c.img,[c.number,picking&&!fights(c)?"Can't fight":c.wins||c.losses?`Won ${c.wins}, lost ${c.losses}`:''].filter(Boolean),money(c.pence),()=>showCard(c,{slot:c.slot}),picking&&!fights(c))))}
 $('filter').oninput=$('sort').onchange=drawCards;
 
 // ---- backup, restore, prices ----

@@ -5,15 +5,20 @@
 ## How it goes
 
 1. **Add a few of your own cards.** Six favourites is plenty
-2. **Battle your Pokémon cards against Pokémon from the whole universe.** The game finds each of them a fair rival from
-   thousands of cards
+2. **Battle your Pokémon cards against the Pokécard universe.** The game finds each of them a fair rival from thousands of
+   cards
 3. **Build your collection by adding more of your actual cards.** Every card keeps its own wins and losses, and you can
    see what the whole collection is worth. You can even sort by the most valuable
 
 ## Starting a battle
 
-Choose a card for each side, then press **Fight!** Each can come from your cards, be looked up (from the internet via
-API), or be random. You don't need any cards of your own to start: the game can pick for both sides.
+Choose a card for each side, then press **Fight!** Each can come from your collection, from the Pokécard universe, or be
+random. You don't need any cards of your own to start: the game can pick for both sides.
+
+**The Pokécard universe** is our name for tens of thousands of real cards, which your phone looks up on the internet.
+
+Trainer and Energy cards can join your collection, but they can't fight, so they're greyed out when you're choosing a card
+for a battle.
 
 <table>
 <tr>
@@ -40,7 +45,7 @@ API), or be random. You don't need any cards of your own to start: the game can 
   couple of seconds, to check that it's actually fair
 - **Surprise me** can be anything at all
 
-Random uses every card there is in the universe (via API lookup), and doesn't add them to your collection. To pick
+Random uses the whole Pokécard universe, and doesn't add the cards to your collection. To pick
 randomly from only your own cards, change it under **More**.
 
 ## If you walk away
@@ -50,5 +55,13 @@ again, and any phone on your Wi-Fi can carry on.
 
 ## How it differs from the real card game
 
-There's no deck or bench, so attacks that need one give a little energy instead. "More damage for each..." attacks just
-do their basic damage. Energy is spent when you attack, rather than staying on the card.
+It's one card against one card, with no deck, bench or Prize cards. About 6 in 10 attacks do what's printed on the card. The
+rest are simplified:
+
+- An attack that needs a deck or a bench gives a little energy instead
+- A `+` attack flips a coin for its bonus, whatever the card says earns it
+- An attack that depends on something, such as "if your opponent is asleep", isn't checked yet
+- Energy is spent when you attack, rather than staying on the card
+
+Spotted one that's wrong? [Tell us which card](https://github.com/jteez/pokecard-battle/issues). Players have already found
+some of the best ones.

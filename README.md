@@ -6,7 +6,7 @@ Battle your real Pokémon TCG cards against a rival that lives inside a tiny Wi-
 retro two-colour screen. Look up tens of thousands of cards on your phone, fight with sound and animation on both
 screens, and see what your collection is worth. **No app, no account, no paywall.**
 
-<p align="center"><img src="docs/pictures/challenger.jpg" width="421" alt="The board close up. Its little yellow and blue screen says: A challenger appears! Phone found! Pick a card to start"></p>
+<p align="center"><img src="docs/pictures/main.jpg" width="421" alt="A real Mega Darkrai ex card on a table, next to a phone showing the same card in the game. Above them, the little screen shows Mega Darkrai and says: Now pick me an opponent!"></p>
 
 <p align="center">
 <img src="docs/pictures/pick-a-card.jpg" width="180" alt="A phone showing a collection of cards and their prices. Above it, the little screen shows Gengar and says: Now pick your card to fight me!">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="docs/pictures/one-attack.webp" width="180" alt="A battle playing on both screens. Gengar attacks, then Charizard knocks it out in a burst of flames.">
@@ -15,8 +15,8 @@ screens, and see what your collection is worth. **No app, no account, no paywall
 ## How it goes
 
 1. **Add a few of your own cards.** Six favourites is plenty
-2. **Battle your Pokémon cards against Pokémon from the whole universe.** The game finds each of them a fair rival from
-   thousands of cards
+2. **Battle your Pokémon cards against the Pokécard universe.** The game finds each of them a fair rival from thousands of
+   cards
 3. **Build your collection by adding more of your actual cards.** Every card keeps its own wins and losses, and you can
    see what the whole collection is worth. You can even sort by the most valuable
 
@@ -24,7 +24,7 @@ screens, and see what your collection is worth. **No app, no account, no paywall
 
 - **Strictly your own cards.** Add the ones you really own, keep a running total of what they're worth, and battle them
   against each other
-- **Your card against the world.** Find it a fair match from every Pokémon card there is, or hit **Surprise me** and take
+- **Your card against the world.** Find it a fair match from the Pokécard universe, or hit **Surprise me** and take
   your chances
 - **The fight you've always wanted.** Choose any card as your rival, whether you own it or not
 - **No cards? No problem.** Let the game pick for both sides
@@ -34,6 +34,8 @@ ESP board.** It all runs on a Wi-Fi enabled processor smaller than a stamp, whic
 controls how your rival fights back.
 
 ## What you get
+
+<p align="center"><img src="docs/pictures/challenger.jpg" width="300" alt="The board close up. Its little yellow and blue screen says: A challenger appears! Phone found! Pick a card to start"></p>
 
 - **Tens of thousands of real cards.** Just type the name. It copes with spelling mistakes
 - **Real attacks, read from the card.** Energy, weakness, sleep, poison, coin flips and knock-outs

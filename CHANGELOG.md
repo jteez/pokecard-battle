@@ -10,6 +10,7 @@ Both of these were found by an 11-year-old checking the game against real cards.
 - The button says what it needs, and shows a black **KO!** when it would work right now
 - Your rival waits for the right moment, and never misses it
 - Cards you've already saved are read again the first time you open Cards
+- The sort and filter boxes are hidden again until you have some cards
 
 ## 0.14.0
 Two names for two places: **your collection**, and **the Pokécard universe** for every other card.

@@ -732,7 +732,8 @@ let freshening=false;async function freshen(){const old=mine.filter(c=>(c.rules|
   for(const c of old)try{const f=await tcg('cards/'+c.id);if(!f)continue;const{attacks,rules,type2,weakType2,resType2}=toBattle(f),{cards:[now]}=await api(`/api/cards?from=${c.slot}&n=1&sprites=1`);if(now?.id!==c.id)continue;const more={attacks,rules,type2,weakType2,resType2};await api('/api/cards',{...now,...more});Object.assign(c,more)}catch(e){console.warn('Not updated',c.name,e)}
   freshening=false}
 function drawCards(){const f=squash($('filter').value),by={new:(a,b)=>b.slot-a.slot,val:(a,b)=>b.pence-a.pence,name:(a,b)=>a.name.localeCompare(b.name),win:(a,b)=>b.wins-a.wins}[$('sort').value];
-  const list=mine.filter(c=>squash(c.name).includes(f)).sort((a,b)=>(picking?fights(b)-fights(a):0)||by(a,b));   // choosing for a battle: fighters first$('cardTools').hidden=!mine.length;
+  const list=mine.filter(c=>squash(c.name).includes(f)).sort((a,b)=>(picking?fights(b)-fights(a):0)||by(a,b));   // choosing for a battle: fighters first
+  $('cardTools').hidden=!mine.length;
   $('cardsMsg').textContent=!mine.length?'No cards yet. Add your first one.':f&&!list.length?'No cards with that name.':`${list.length} card${list.length===1?'':'s'}`;
   $('mine').replaceChildren(...list.map(c=>tile(c,c.img,[c.number,picking&&!fights(c)?"Can't fight":c.wins||c.losses?`Won ${c.wins}, lost ${c.losses}`:''].filter(Boolean),money(c.pence),()=>showCard(c,{slot:c.slot}),picking&&!fights(c))))}
 $('filter').oninput=$('sort').onchange=drawCards;

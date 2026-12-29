@@ -8,7 +8,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = 8788, PAGE = path.join(__dirname, '..', 'page.h');
 const SPECIAL = 3, MAX_ENERGY = 8;
-const HEAL = 1, ENERGY = 2, ASLEEP = 3, BLOCKED = 6, BURNED = 8, HURTS_SELF = 9, DRAINS = 10, RESTS = 11, KO = 12, DOOM = 13;   // Effect in pokecard-battle.ino
+const HEAL = 1, ENERGY = 2, ASLEEP = 3, BLOCKED = 6, BURNED = 8, HURTS_SELF = 9, DRAINS = 10, RESTS = 11, KO = 12, DOOM = 13, KO_LOW = 14, KO_ILL = 15;   // Effect in pokecard-battle.ino
 let slots = [], me = null, opp = null, phase = 'idle', won = false;
 
 const page = () => fs.readFileSync(PAGE, 'utf8').split('R"=====(')[1].split(')====="')[0];
@@ -24,7 +24,7 @@ function clean(j) {
   return { id: t(j.id || j.name, 28), variant: t(j.variant, 36), name: t(j.name, 40), set: t(j.set, 40), number: t(j.number, 16), img: t(j.img, 48),
     type: t(j.type, 12), hp: j.hp | 0, dex: j.dex | 0, weakType: t(j.weakType, 12), weakVal: j.weakVal | 0, weakMul: j.weakMul ? 1 : 0, resType: t(j.resType, 12), resVal: j.resVal | 0,
     pence: j.pence | 0, priceAt: j.priceAt | 0, wins: j.wins | 0, losses: j.losses | 0,
-    attacks: (j.attacks || []).slice(0, 4).map(a => ({ name: t(a.name || 'Attack', 28), cost: Math.min(a.cost | 0, MAX_ENERGY), damage: a.damage | 0, kind: a.damage ? Math.min(a.kind | 0, 2) : SPECIAL, ...(!a.damage || a.effect || a.flip ? { effect: Math.min(a.effect | 0, DOOM), flip: Math.min(a.flip | 0, 3), amount: Math.min(a.amount | 0, 999) } : {}) })),
+    attacks: (j.attacks || []).slice(0, 4).map(a => ({ name: t(a.name || 'Attack', 28), cost: Math.min(a.cost | 0, MAX_ENERGY), damage: a.damage | 0, kind: a.damage ? Math.min(a.kind | 0, 2) : SPECIAL, ...(!a.damage || a.effect || a.flip ? { effect: Math.min(a.effect | 0, KO_ILL), flip: Math.min(a.flip | 0, 3), amount: Math.min(a.amount | 0, 999) } : {}) })),
     rules: j.rules | 0, ...(j.type2 ? { type2: t(j.type2, 12) } : {}), ...(j.weakType2 ? { weakType2: t(j.weakType2, 12) } : {}), ...(j.resType2 ? { resType2: t(j.resType2, 12) } : {}),
     sprite: j.sprite || '0'.repeat(576) };
 }
@@ -32,7 +32,7 @@ const findSlot = c => slots.findIndex(s => s && s.id === c.id && s.variant === c
 const start = () => {
   if (me) { me.hp = me.card.hp; me.energy = 1; }
   if (opp) { opp.hp = opp.card.hp; opp.energy = 0; }
-  for (const f of [me, opp]) if (f) { f.miss = 0; f.hurt = 0; f.burn = false; f.rest = 0; f.doom = false; }
+  for (const f of [me, opp]) if (f) { f.miss = 0; f.how = 0; f.hurt = 0; f.burn = false; f.rest = 0; f.doom = false; }
 };
 const fight = () => { if (!me || !opp) fail(409, 'Pick both cards first'); start(); phase = 'ready'; lastReply = null; return state(); };
 const gain = (a, n) => { const was = a.energy; a.energy = Math.min(a.energy + n, MAX_ENERGY); return a.energy - was; };
@@ -41,21 +41,23 @@ const after = b => ({ ...b, hp: [me.hp, opp.hp], en: [me.energy, opp.energy] });
 const charge = a => { gain(a, 1); return blow({ charge: true }); };
 const missTurn = a => { a.miss = 2; a.rest = 0; gain(a, 1); return blow({ missed: true }); };
 const suffer = a => { const was = a.hp; a.hp = Math.max(0, a.hp - a.hurt); if (a.burn && rnd(2)) { a.hurt = 0; a.burn = false; } return was - a.hp; };
+const koNow = (d, m) => d.hp > 0 && (m.effect === KO_LOW ? d.hp <= m.amount : m.amount ? !!d.miss && d.how === ASLEEP : d.hurt > 0 || !!d.miss && d.how !== BLOCKED);
 function applyEffect(a, d, m, i, b) {
   const was = a.hp; b.worked = true;
   if (b.effect === HEAL) { a.hp = Math.min(a.card.hp, a.hp + (m.amount || Math.max(10, Math.floor(a.card.hp * Math.max(m.cost, 1) / 100) * 10))); b.heal = a.hp - was; }
   else if (b.effect === ENERGY) b.amount = gain(a, m.amount);
-  else if (b.effect <= BLOCKED) { if (d.miss || d.hp <= 0) b.worked = false; else d.miss = 1; }
+  else if (b.effect <= BLOCKED) { if (d.miss || d.hp <= 0) b.worked = false; else { d.miss = 1; d.how = b.effect; } }
   else if (b.effect <= BURNED) { if (d.hurt >= m.amount || d.hp <= 0) b.worked = false; else { d.hurt = m.amount; d.burn = b.effect === BURNED; } }
   else if (b.effect === HURTS_SELF) a.hp = Math.max(0, a.hp - m.amount);
   else if (b.effect === DRAINS) { b.worked = a.energy > 0; a.energy = 0; }
   else if (b.effect === RESTS) a.rest = m.amount ? i + 1 : 255;
   else if (b.effect === KO) { b.worked = d.hp > 0; d.hp = 0; }
+  else if (b.effect >= KO_LOW) { b.worked = koNow(d, m); if (b.worked) d.hp = 0; }
   else if (b.effect === DOOM) { b.worked = !d.doom && d.hp > 0; d.doom = true; }
   b.self = a.hp - was;
 }
 const isType = (c, t) => !!t && (c.type === t || c.type2 === t);
-const pointless = (a, d, m) => m.effect <= HEAL ? a.hp === a.card.hp : m.effect === ENERGY ? a.energy >= MAX_ENERGY - 1 : m.effect <= BLOCKED ? !!d.miss : m.effect === KO ? false : m.effect === DOOM ? d.doom : d.hurt >= m.amount;
+const pointless = (a, d, m) => m.effect <= HEAL ? a.hp === a.card.hp : m.effect === ENERGY ? a.energy >= MAX_ENERGY - 1 : m.effect <= BLOCKED ? !!d.miss : m.effect === KO ? false : m.effect === DOOM ? d.doom : m.effect >= KO_LOW ? !koNow(d, m) : d.hurt >= m.amount;
 function strike(a, d, i) {
   const m = a.card.attacks[i], b = blow({ name: m.name });
   a.energy -= m.cost;
@@ -78,17 +80,19 @@ function strike(a, d, i) {
 }
 function boardTurn() {
   gain(opp, 1); opp.miss = 0; const rest = opp.rest; opp.rest = 0;
-  const can = []; let best = 0, later = 0;
+  const can = []; let best = 0, later = 0, sure = -1;
   opp.card.attacks.forEach((a, i) => {
     if (rest === 255 || rest === i + 1) return;
     if (!a.damage && pointless(opp, me, a)) return;
     if (a.effect === HURTS_SELF && !a.flip && opp.hp <= a.amount && me.hp > a.damage) return;
-    if (a.cost <= opp.energy) { can.push(i); best = Math.max(best, a.damage); } else later = Math.max(later, a.damage);
+    if (!a.damage && a.effect >= KO_LOW && a.cost <= opp.energy && sure < 0) sure = i;
+    if (a.cost <= opp.energy) { can.push(i); best = Math.max(best, a.damage); } else later = Math.max(later, !a.damage && a.effect >= KO_LOW ? 999 : a.damage);
   });
+  if (sure >= 0) return strike(opp, me, sure);
   return !can.length || (later > best && rnd(100) < 35) ? charge(opp) : strike(opp, me, can[rnd(can.length)]);
 }
 let turn = 0, lastReply = null;
-const bare = f => f && { ...f, card: { ...f.card, sprite: undefined } };
+const bare = f => f && { ...f, how: f.miss ? f.how : 0, card: { ...f.card, sprite: undefined } };
 const state = (_, q) => ({ turn, phase, won, ...totals(), max: 1600, fw: 'mock', storage: true, heap: 0, uptime: 60, started: 'Pretend', signal: -50, wifiDrops: 0, mv: 3300, mvMin: 3300, slowest: 0, ...(q && q.get('lite') === '1' ? { opp: bare(opp), me: bare(me) } : { opp, me }) });
 
 const routes = {

@@ -294,15 +294,18 @@ async function pence(v){const p=v.pricing;if(!p)return 0;const r=await rates(),c
   for(const k of keys){const usd=tp[k]?.marketPrice;if(usd&&r.USD)return Math.round(usd*r.USD*100)}return 0}
 
 // ---- turning a database card into a battle card ----
-// Knocked out at once (12, perhaps if every coin is heads), or at the end of its next turn (13)
-function finishes(t){const them="(?:the defending pokemon|your opponent's active pokemon|that pokemon)",m=t.match(new RegExp('(?:^|\\. ?)([^.]*'+them+' (is|will be) knocked out)'));if(!m)return null;
+// Knocked out at once (12, perhaps if every coin is heads), at the end of its next turn (13),
+// only with this much HP or less left (14), or only if asleep, poisoned and so on (15, amount 1 = only asleep)
+function finishes(t){const them="(?:the defending pokemon|your opponent's active pokemon|that pokemon)";let m=t.match(/knock out (?:each|1|one) of your opponent's pokemon [^.]*?(\d+) hp or less remaining/)||t.match(/if your opponent's active pokemon has (\d+) hp or less remaining, it is knocked out/);if(m)return{effect:14,flip:0,amount:+m[1]};
+  if((m=t.match(/if (?:the defending pokemon|your opponent's active pokemon) is (asleep|affected by a special condition)\b[^.]* is knocked out/)))return{effect:15,flip:0,amount:m[1]==='asleep'?1:0};
+  m=t.match(new RegExp('(?:^|\\. ?)([^.]*'+them+' (is|will be) knocked out)'));if(!m)return null;
   if(/at the end of your opponent's next turn/.test(m[1]))return{effect:13,flip:/if heads/.test(m[1])?1:0,amount:0};
   if(/^\s*if (?!heads|both of them are heads|all of them are heads)/.test(m[1]))return null;
   const n=+(t.match(/flip (\d) coins/)?.[1]||1),flip=/heads/.test(m[1])?1:0;return{effect:12,flip,amount:flip&&n>1?n:0}}
 // "Put 12 damage counters on that Pokemon instead of 1", unless it depends on something
 function venom(t){for(const s of t.split('.')){if(/^\s*if /.test(s))continue;const m=s.match(/(?:put|place) (\d+) damage counters [^.]*instead of 1/)||s.match(/takes (\d+)0 poison damage/);if(m)return m[1]*10}return 10}
 // What an attack with no damage number really does, read from its text. Same list as Effect in pokecard-battle.ino:
-// 1 heal, 2 energy, 3 asleep, 4 paralysed, 5 confused, 6 blocked, 7 poisoned, 8 burned, 12 knocked out, 13 doomed
+// 1 heal, 2 energy, 3 asleep, 4 paralysed, 5 confused, 6 blocked, 7 poisoned, 8 burned, 12 knocked out, 13 doomed, 14 and 15 knocked out if it's weak enough
 function special(text,cost){
   const t=(text||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\u2019/g,"'").replace(/<[^>]*>|\([^)]*\)/g,' '),has=r=>r.test(t);let m;
   const flip=has(/flip (a|2|3) coins?/)&&has(/if (heads|tails, this attack does nothing|either|both)/)?1:0,each=has(/for each|times the/),ready=n=>({effect:2,flip:0,amount:cost+n});
@@ -336,9 +339,9 @@ function extra(text){
   for(const s of S)if(sure(s)&&/this pokemon|itself|from it|remove/.test(s)&&(m=s.match(/heal (\d+|all) damage/)||s.match(/remove (\d+|all) damage counters?/)))return out(1,s,m[1]==='all'?999:/counter/.test(m[0])?m[1]*10:+m[1]);
   return fails?{effect:0,flip:2,amount:0}:null}
 // In a word or two. For an attack with damage, this goes under its name
-const EFFECT=['heals','heals','','sleep','paralyse','confuse','block','poison','burn','hurts itself','uses all its energy','then rests','KO','KO next turn'];
+const EFFECT=['heals','heals','','sleep','paralyse','confuse','block','poison','burn','hurts itself','uses all its energy','then rests','KO','KO next turn','KO','KO'];
 const FLIP=['','heads: ','fails on tails','tails: '];
-function also(a){if(!a.damage||!(a.effect||a.flip))return'';const w=!a.effect?'':a.effect===1?'heals '+(a.amount>998?'fully':a.amount):a.effect===9?'hurts itself '+a.amount:a.effect===11&&a.amount?'not twice in a row':EFFECT[a.effect];return FLIP[a.flip||0]+(a.flip===2&&w?', '+w:w)}
+function also(a){if(a.effect===14)return`if it has ${a.amount} HP or less left`;if(a.effect===15)return a.amount?"if it's asleep":"if it's asleep, poisoned or similar";if(!a.damage||!(a.effect||a.flip))return'';const w=!a.effect?'':a.effect===1?'heals '+(a.amount>998?'fully':a.amount):a.effect===9?'hurts itself '+a.amount:a.effect===11&&a.amount?'not twice in a row':EFFECT[a.effect];return FLIP[a.flip||0]+(a.flip===2&&w?', '+w:w)}
 const does=a=>a.damage?a.damage+['','+','\u00d7'][a.kind]:(a.flip?a.effect===12&&a.amount>1?a.amount+' heads: ':'heads: ':'')+(a.effect===2?`+${a.amount} \u25cf`:a.effect===1&&a.amount?'heals '+(a.amount>998?'all':a.amount):EFFECT[a.effect||0]);
 function toBattle(c){
   let attacks=(c.attacks||[]).map(a=>{const s=String(a.damage??''),n=parseInt(s)||0;const cost=(a.cost||[]).length;return{name:a.name||'Attack',cost,damage:n,kind:!n?3:/[x\u00d7]/i.test(s)?2:s.includes('+')?1:0,...(n?extra(a.effect):special(a.effect,cost))}}).slice(0,4);
@@ -348,7 +351,7 @@ function toBattle(c){
   const off=c.set?.cardCount?.official;
   return{id:c.id,name:c.name,set:c.set?.name||c.setName||'',number:/^\d+$/.test(c.localId)&&off?+c.localId+'/'+off:String(c.localId),img:(c.image||'').replace(ART,''),type:c.types?.[0]||'',hp,dex:c.dexId?.[0]||0,
     weakType:w?.type||'',weakVal:num(w?.value)||(w?2:0),weakMul:/^\+/.test(w?.value||'')?0:1,resType:r?.type||'',resVal:num(r?.value),attacks,rules:RULES,...(t2?{type2:t2}:{}),...(w2?{weakType2:w2}:{}),...(r2?{resType2:r2}:{})}}
-const RULES=3;   // how much of a card is read. Go up one when toBattle() learns more, and saved cards are read again
+const RULES=4;   // how much of a card is read. Go up one when toBattle() learns more, and saved cards are read again
 const fights=c=>c.hp>0&&c.attacks.some(a=>a.damage);
 
 // ---- sprites: 48x48, 1 bit, rows of 6 bytes, left pixel = high bit (drawBitmap format) ----
@@ -518,8 +521,10 @@ function chips(c,foe){if(!hintsOn())return[];
   const chip=(word,type,text,what)=>{const on=isType(foe,type);return el('button',{type:'button',className:'chip '+(on?'on':'off'),onclick:()=>toast(`${type} attacks do ${what} damage to ${c.name}. `+(on?'That counts in this battle.':`${foe.name} isn't a ${type} type, so it doesn't count this time.`))},word,sym(type,on?'on':'off'),text)};
   return[...[c.weakType,c.weakType2].map(t=>t&&c.weakVal?chip('weak',t,(c.weakMul?'\u00d7':'+')+c.weakVal,c.weakMul?c.weakVal===2?'double':c.weakVal+' times the':c.weakVal+' extra'):null),
     ...[c.resType,c.resType2].map(t=>t&&c.resVal?chip('resists',t,'\u2212'+c.resVal,c.resVal+' less'):null)].filter(Boolean)}
+// Would a knock-out that needs something work right now? Same as koNow() on the board
+const koNow=(d,m)=>d.hp>0&&(m.effect===14?d.hp<=m.amount:m.amount?d.how===3:d.hurt>0||d.how>2&&d.how<6);
 // The result goes on the attack: 30 \u25b8 60
-function damage(a,c,foe,poor){if(!a.damage)return el('span',{className:'dmg'},does(a));
+function damage(a,c,foe,poor,f){if(!a.damage)return a.effect>13&&!poor&&koNow(f,a)?el('span',{className:'dmg on'},'KO!'):el('span',{className:'dmg'},does(a));
   const base=a.damage+['','+','\u00d7'][a.kind],n=against(foe,c,a.damage),changed=hintsOn()&&n!==a.damage,now=a.kind===2?n+'\u2013'+against(foe,c,a.damage*3):n+(a.kind===1?'+':'');
   return poor?el('span',{className:'dmg'},sym(c.type,'off'),changed?now:base):changed?el('span',{className:'dmg on'},sym(c.type,'on'),`${base} \u25b8 ${now}`):el('span',{className:'dmg'},sym(c.type),base)}
 function drawLegend(a,b){const here=[...new Set([a,b].flatMap(c=>[c.type,c.type2,c.weakType,c.weakType2,c.resType,c.resType2]))].filter(t=>FX.includes(t)),row=t=>el('span',{},sym(t),' '+t);
@@ -547,12 +552,12 @@ function drawBattle(){
 const ending=won=>won?`Rival's ${state.opp.card.name} is out. You win!`:`Your ${state.me.card.name} is out. Your rival wins!`;
 function drawMoves(){const{me,opp,phase}=state;$('moves').classList.toggle('wait',busy);$('after').hidden=phase!=='over'||busy;$('quit').hidden=phase==='over';$('moves').hidden=phase==='over'&&!busy;
   $('moves').replaceChildren(...me.card.attacks.map((a,i)=>{const tired=me.rest===255||me.rest===i+1,poor=a.cost>me.energy||tired;return el('button',{className:'move'+(poor?' poor':''),disabled:busy||poor,onclick:()=>act({attack:i})},a.name,
-    poor?el('span',{className:'need'},tired?'Resting this turn':`Needs ${a.cost}, have ${me.energy}`):also(a)?el('span',{className:'also'},also(a)):null,el('small',{},el('span',{},a.cost?'\u25cf'.repeat(a.cost):'free'),damage(a,me.card,opp.card,poor)))}),
+    poor?el('span',{className:'need'},tired?'Resting this turn':`Needs ${a.cost}, have ${me.energy}`):also(a)?el('span',{className:'also'},also(a)):null,el('small',{},el('span',{},a.cost?'\u25cf'.repeat(a.cost):'free'),damage(a,me.card,opp.card,poor,opp)))}),
     el('button',{className:'move',disabled:busy,onclick:()=>act({charge:true})},'Charge',el('small',{},el('span',{},'free'),el('span',{},'+1 \u25cf'))))}
 function log(t){$('log').prepend(el('li',{},t))}
 function say(t){$('say').textContent=t;log(t)}
 function outcome(b,who,d,ds){   // d = the card that was hit, ds = whose it is
-  if(b.charge)return who+' stores 1 extra energy.';if(b.missed)return'It gets its energy, but no attack.';if(b.failed)return'Tails. The attack fails!';if(b.effect&&!b.damage){const h=b.coin===1?'Heads! ':'';if(!b.worked)return b.coin===0?'Tails. Nothing happens.':h+'It makes no difference.';if(b.effect===2)return`${h}${who} gains ${b.amount} energy.`;if(b.effect>2)return h+ds+d.name+[' falls asleep! It misses a turn.',' is paralysed! It misses a turn.',' is confused! It misses a turn.',' is blocked! It misses a turn.',` is poisoned! It loses ${b.amount} HP every turn.`,` is burned! It loses ${b.amount} HP every turn.`,'','','',' is knocked out!',' is doomed! It will be knocked out at the end of its next turn.'][b.effect-3];if(b.heal)return`${h}${who} heals ${b.heal} HP.`}if(!b.damage)return b.resist?ds+d.name+' resists all of it!':'No effect.';
+  if(b.charge)return who+' stores 1 extra energy.';if(b.missed)return'It gets its energy, but no attack.';if(b.failed)return'Tails. The attack fails!';if(b.effect&&!b.damage){const h=b.coin===1?'Heads! ':'';if(!b.worked)return b.effect===14?`${ds}${d.name} has more than ${b.amount} HP left, so nothing happens.`:b.effect===15?`${ds}${d.name} isn't ${b.amount?'asleep':'asleep, poisoned or anything like that'}, so nothing happens.`:b.coin===0?'Tails. Nothing happens.':h+'It makes no difference.';if(b.effect===2)return`${h}${who} gains ${b.amount} energy.`;if(b.effect>2)return h+ds+d.name+[' falls asleep! It misses a turn.',' is paralysed! It misses a turn.',' is confused! It misses a turn.',' is blocked! It misses a turn.',` is poisoned! It loses ${b.amount} HP every turn.`,` is burned! It loses ${b.amount} HP every turn.`,'','','',' is knocked out!',' is doomed! It will be knocked out at the end of its next turn.',' is knocked out!',' is knocked out!'][b.effect-3];if(b.heal)return`${h}${who} heals ${b.heal} HP.`}if(!b.damage)return b.resist?ds+d.name+' resists all of it!':'No effect.';
   const n=b.damage,sum=b.weak&&!b.resist?(d.weakMul?`${n/d.weakVal} \u00d7 ${d.weakVal} = ${n}`:`${n-d.weakVal} + ${d.weakVal} = ${n}`)+'. Super effective!':b.resist&&!b.weak?`${n+d.resVal} \u2212 ${d.resVal} = ${n}. It resists some of it.`:n+' damage.';
   return(b.roll<0?'':b.coin?(b.roll?'Heads! ':'Tails. '):`Hits ${b.roll} time${b.roll>1?'s':''}. `)+sum+besides(b,who,ds+d.name)}
 // What the attack did as well as its damage. Hurting or healing itself gets its own step
@@ -578,7 +583,7 @@ const act=guard(async body=>{
       say(b.charge?`${whose(w)}${f.card.name} is charging.`:`${whose(w)}${f.card.name} used ${b.name}!`);await sleep(STEP.say);
       if(!self)lunge($(w+'Pic'),push);
       const k=fxOf(f,b),fx=playFx($((self?w:foe)+'Fx'),k,self?STEP.fx+STEP.blow:STEP.fx);fxSound(k);await(self?sleep(STEP.fx):fx);
-      if(b.damage||b.effect===12&&b.worked){shake($(foe+'Pic'),push);thump(b)}
+      if(b.damage||(b.effect===12||b.effect>13)&&b.worked){shake($(foe+'Pic'),push);thump(b)}
       land();say(outcome(b,whose(w)+f.card.name,(w==='m'?opp:me).card,whose(foe)));await sleep(STEP.blow);await fx;
       if(own){say(own<0?`${whose(w)}${f.card.name} hurts itself: ${-own} damage.`:`${whose(w)}${f.card.name} heals ${own} HP.`);if(own<0){shake($(w+'Pic'),-push);thump({resist:true})}setHp(w,b.hp[w==='m'?0:1]);await sleep(STEP.blow)}};
     const cost=b=>f=>f.card.attacks.find(a=>a.name===b.name)?.cost||0;
@@ -627,13 +632,14 @@ $('fightBtn').onclick=guard(async()=>{$('log').replaceChildren();state=await api
 // How even is it? Play the match many times, with both sides choosing the way the board does.
 // Same rules as opponentTurn() and strike() in pokecard-battle.ino.
 function playTurn(a,d){const last=a.doom;takeTurn(a,d);if(last&&d.hp>0)a.hp=0}
-function takeTurn(a,d){a.e=Math.min(8,a.e+1);const rest=a.rest;a.rest=0;if(a.miss===1){a.miss=2;return}a.miss=0;const rnd=n=>Math.floor(Math.random()*n),can=[];let best=0,later=0;
-  a.c.attacks.forEach((m,i)=>{if(rest===255||rest===i+1||(!m.damage&&((m.effect||1)===1?a.hp===a.c.hp:m.effect===2?a.e>6:m.effect<7?d.miss:m.effect===12?false:m.effect===13?d.doom:d.hurt>=m.amount))||(m.effect===9&&!m.flip&&a.hp<=m.amount&&d.hp>m.damage))return;if(m.cost<=a.e){can.push(i);best=Math.max(best,m.damage)}else later=Math.max(later,m.damage)});
-  if(!can.length||(later>best&&rnd(100)<35)){a.e=Math.min(8,a.e+1);return}
-  const i=can[rnd(can.length)],m=a.c.attacks[i];a.e-=m.cost;let coin=m.flip?rnd(2):-1;if(m.effect===12)for(let k=1;k<m.amount;k++)if(!rnd(2))coin=0;if(m.flip===2&&!coin)return;const on=(m.effect||!m.damage)&&(!m.flip||(m.flip===3?!coin:coin));
+const low=(d,m)=>koNow({hp:d.hp,hurt:d.hurt,how:d.miss?d.how:0},m);
+function takeTurn(a,d){a.e=Math.min(8,a.e+1);const rest=a.rest;a.rest=0;if(a.miss===1){a.miss=2;return}a.miss=0;const rnd=n=>Math.floor(Math.random()*n),can=[];let best=0,later=0,sure=-1;
+  a.c.attacks.forEach((m,i)=>{if(rest===255||rest===i+1||(!m.damage&&((m.effect||1)===1?a.hp===a.c.hp:m.effect===2?a.e>6:m.effect<7?d.miss:m.effect===12?false:m.effect===13?d.doom:m.effect>13?!low(d,m):d.hurt>=m.amount))||(m.effect===9&&!m.flip&&a.hp<=m.amount&&d.hp>m.damage))return;if(m.cost<=a.e){can.push(i);if(!m.damage&&m.effect>13&&sure<0)sure=i;best=Math.max(best,m.damage)}else later=Math.max(later,!m.damage&&m.effect>13?999:m.damage)});
+  if(sure<0&&(!can.length||(later>best&&rnd(100)<35))){a.e=Math.min(8,a.e+1);return}
+  const i=sure<0?can[rnd(can.length)]:sure,m=a.c.attacks[i];a.e-=m.cost;let coin=m.flip?rnd(2):-1;if(m.effect===12)for(let k=1;k<m.amount;k++)if(!rnd(2))coin=0;if(m.flip===2&&!coin)return;const on=(m.effect||!m.damage)&&(!m.flip||(m.flip===3?!coin:coin));
   if(!m.damage){if(on)sway(a,d,m,i);return}
   let n=m.damage;if(m.kind===1&&rnd(2))n+=Math.max(10,Math.floor((Math.floor(n/2)+9)/10)*10);if(m.kind===2)n*=1+rnd(3);d.hp-=against(d.c,a.c,n);if(on)sway(a,d,m,i)}
-function sway(a,d,m,i){const e=m.effect||1;if(e===1)a.hp=Math.min(a.c.hp,a.hp+(m.amount||Math.max(10,Math.floor(a.c.hp*Math.max(1,m.cost)/100)*10)));else if(e===2)a.e=Math.min(8,a.e+m.amount);else if(e<7)d.miss=d.miss||1;else if(e<9){if(d.hurt<m.amount){d.hurt=m.amount;d.burn=e===8}}else if(e===9)a.hp-=m.amount;else if(e===10)a.e=0;else if(e===12)d.hp=0;else if(e===13)d.doom=true;else a.rest=m.amount?i+1:255}
+function sway(a,d,m,i){const e=m.effect||1;if(e===1)a.hp=Math.min(a.c.hp,a.hp+(m.amount||Math.max(10,Math.floor(a.c.hp*Math.max(1,m.cost)/100)*10)));else if(e===2)a.e=Math.min(8,a.e+m.amount);else if(e<7){if(!d.miss){d.miss=1;d.how=e}}else if(e<9){if(d.hurt<m.amount){d.hurt=m.amount;d.burn=e===8}}else if(e===9)a.hp-=m.amount;else if(e===10)a.e=0;else if(e===12)d.hp=0;else if(e===13)d.doom=true;else if(e>13){if(low(d,m))d.hp=0}else a.rest=m.amount?i+1:255}
 function ache(a){a.hp-=a.hurt;if(a.burn&&Math.random()<.5)a.hurt=a.burn=0}
 function odds(x,y,games=300){let won=0;for(let g=0;g<games;g++){const a={c:x,hp:x.hp,e:0,miss:0,hurt:0,rest:0},b={c:y,hp:y.hp,e:0,miss:0,hurt:0,rest:0};for(let t=0;t<120;t++){playTurn(a,b);if(b.hp<=0){won++;break}if(a.hp<=0)break;playTurn(b,a);if(b.hp<=0){won++;break}if(a.hp<=0)break;ache(b);if(b.hp<=0){won++;break}ache(a);if(a.hp<=0)break}}return won/games}
 const even=(a,b)=>1-2*Math.abs(odds(a,b)-.5);   // 1 = perfectly even, 0 = one side always wins
@@ -726,7 +732,8 @@ let freshening=false;async function freshen(){const old=mine.filter(c=>(c.rules|
   for(const c of old)try{const f=await tcg('cards/'+c.id);if(!f)continue;const{attacks,rules,type2,weakType2,resType2}=toBattle(f),{cards:[now]}=await api(`/api/cards?from=${c.slot}&n=1&sprites=1`);if(now?.id!==c.id)continue;const more={attacks,rules,type2,weakType2,resType2};await api('/api/cards',{...now,...more});Object.assign(c,more)}catch(e){console.warn('Not updated',c.name,e)}
   freshening=false}
 function drawCards(){const f=squash($('filter').value),by={new:(a,b)=>b.slot-a.slot,val:(a,b)=>b.pence-a.pence,name:(a,b)=>a.name.localeCompare(b.name),win:(a,b)=>b.wins-a.wins}[$('sort').value];
-  const list=mine.filter(c=>squash(c.name).includes(f)).sort((a,b)=>(picking?fights(b)-fights(a):0)||by(a,b));   // choosing for a battle: fighters first$('cardTools').hidden=!mine.length;
+  const list=mine.filter(c=>squash(c.name).includes(f)).sort((a,b)=>(picking?fights(b)-fights(a):0)||by(a,b));   // choosing for a battle: fighters first
+  $('cardTools').hidden=!mine.length;
   $('cardsMsg').textContent=!mine.length?'No cards yet. Add your first one.':f&&!list.length?'No cards with that name.':`${list.length} card${list.length===1?'':'s'}`;
   $('mine').replaceChildren(...list.map(c=>tile(c,c.img,[c.number,picking&&!fights(c)?"Can't fight":c.wins||c.losses?`Won ${c.wins}, lost ${c.losses}`:''].filter(Boolean),money(c.pence),()=>showCard(c,{slot:c.slot}),picking&&!fights(c))))}
 $('filter').oninput=$('sort').onchange=drawCards;

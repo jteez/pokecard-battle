@@ -33,7 +33,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.14.0"
+#define FW_VERSION "0.14.1"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -83,16 +83,18 @@ enum AttackKind { KIND_FIXED = 0, KIND_PLUS = 1, KIND_TIMES = 2, KIND_SPECIAL = 
 // What an attack does apart from its damage. The phone works it out from the card's text, so this list
 // matches special() and extra() in page.h. The order matters: 3-6 cost the other side a turn, 7-8 hurt
 // it every turn, 9-11 are the price of a big attack, 12 knocks out at once, and 13
-// at the end of the other side's next turn.
+// at the end of the other side's next turn. 14 and 15 only knock out if the other side is low on HP,
+// or asleep, poisoned and so on.
 enum Effect { EF_NONE, EF_HEAL, EF_ENERGY, EF_ASLEEP, EF_PARALYSED, EF_CONFUSED, EF_BLOCKED, EF_POISONED, EF_BURNED,
-              EF_HURTS_SELF, EF_DRAINS, EF_RESTS, EF_KO, EF_DOOM };
+              EF_HURTS_SELF, EF_DRAINS, EF_RESTS, EF_KO, EF_DOOM, EF_KO_LOW, EF_KO_ILL };
 enum Flip { FLIP_NONE, FLIP_HEADS, FLIP_OR_FAIL, FLIP_TAILS };   // on heads, the whole attack fails on tails, on tails
 
 struct Special {
   uint8_t effect;    // Effect
   uint8_t flip;      // Flip
   uint16_t amount;   // HP or energy. EF_RESTS: 0 = no attack next turn, 1 = just not the same one.
-                     // EF_KO: how many coins must all be heads, if there are any
+                     // EF_KO: how many coins must all be heads, if there are any.
+                     // EF_KO_LOW: knocks out at this much HP or less. EF_KO_ILL: 1 = only if asleep
 };
 
 struct Attack {
@@ -136,6 +138,7 @@ struct Fighter {
   int hp;
   int energy;
   uint8_t miss;      // 1 = misses its next turn, 2 = has just missed one, so it can't miss another yet
+  uint8_t how;       // why it misses: EF_ASLEEP to EF_BLOCKED. Only counts while miss isn't 0
   int hurt;          // HP it loses every turn, from poison or a burn
   bool burning;      // a burn can heal by itself
   bool doomed;       // knocked out at the end of its next turn
@@ -479,7 +482,7 @@ bool cardFromJson(JsonObjectConst j, Card& c, String& err) {
     a.damage = constrain(m["damage"] | 0, 0, 999);
     a.kind = a.damage ? constrain(m["kind"] | 0, 0, 2) : KIND_SPECIAL;
     Special& x = c.specials[c.attackCount - 1];
-    x.effect = constrain(m["effect"] | 0, 0, EF_DOOM);
+    x.effect = constrain(m["effect"] | 0, 0, EF_KO_ILL);
     x.flip = constrain(m["flip"] | 0, 0, FLIP_TAILS);
     x.amount = constrain(m["amount"] | 0, 0, 999);
   }
@@ -509,7 +512,7 @@ bool canFight(const Card& c) {
 void freshCards() {
   me.hp = me.in ? me.c.hp : 0; opp.hp = opp.in ? opp.c.hp : 0;
   me.energy = 1; opp.energy = 0;    // the board gets its first energy when its turn starts
-  for (Fighter* f : { &me, &opp }) { f->miss = 0; f->hurt = 0; f->burning = false; f->rest = 0; f->doomed = false; }
+  for (Fighter* f : { &me, &opp }) { f->miss = 0; f->how = 0; f->hurt = 0; f->burning = false; f->rest = 0; f->doomed = false; }
   shownMeHp = me.hp; shownOppHp = opp.hp;
 }
 
@@ -524,6 +527,14 @@ Blow charge(Fighter& a) {
   b.charge = true;
   a.energy = min(a.energy + 1, MAX_ENERGY);
   return b;
+}
+
+// Would EF_KO_LOW or EF_KO_ILL knock it out now? Being blocked isn't one of the card game's Special Conditions.
+bool koNow(const Fighter& d, const Special& x) {
+  if (d.hp <= 0) return false;
+  if (x.effect == EF_KO_LOW) return d.hp <= (int)x.amount;
+  if (x.amount) return d.miss && d.how == EF_ASLEEP;
+  return d.hurt || (d.miss && d.how != EF_BLOCKED);
 }
 
 // Everything an attack does apart from its damage. Any coin has already been flipped.
@@ -545,7 +556,7 @@ void applyEffect(Fighter& a, Fighter& d, int i, Blow& b) {
       break;
     }
     case EF_ASLEEP: case EF_PARALYSED: case EF_CONFUSED: case EF_BLOCKED:
-      if (d.miss || d.hp <= 0) b.worked = false; else d.miss = 1;
+      if (d.miss || d.hp <= 0) b.worked = false; else { d.miss = 1; d.how = b.effect; }
       break;
     case EF_POISONED: case EF_BURNED:
       if (d.hurt >= (int)x.amount || d.hp <= 0) b.worked = false;    // already as bad as this
@@ -555,6 +566,7 @@ void applyEffect(Fighter& a, Fighter& d, int i, Blow& b) {
     case EF_DRAINS: b.worked = a.energy > 0; a.energy = 0; break;
     case EF_RESTS: a.rest = x.amount ? i + 1 : 255; break;
     case EF_KO: b.worked = d.hp > 0; d.hp = 0; break;
+    case EF_KO_LOW: case EF_KO_ILL: b.worked = koNow(d, x); if (b.worked) d.hp = 0; break;
     case EF_DOOM: b.worked = !d.doomed && d.hp > 0; d.doomed = true; break;
   }
   b.self = a.hp - before;
@@ -623,10 +635,12 @@ bool pointless(const Fighter& a, const Fighter& d, const Special& x) {
   if (x.effect <= EF_BLOCKED) return d.miss;
   if (x.effect == EF_KO) return false;
   if (x.effect == EF_DOOM) return d.doomed;
+  if (x.effect >= EF_KO_LOW) return !koNow(d, x);
   return d.hurt >= (int)x.amount;
 }
 
 // The board's turn: a random attack it can afford. Sometimes it saves up for a bigger one.
+// It never misses the chance of a sure knock-out.
 Blow opponentTurn() {
   opp.energy = min(opp.energy + 1, MAX_ENERGY);
   opp.miss = 0;
@@ -638,8 +652,9 @@ Blow opponentTurn() {
     if (rest == 255 || rest == i + 1) continue;
     if (!a.damage && pointless(opp, me, x)) continue;
     if (x.effect == EF_HURTS_SELF && !x.flip && opp.hp <= (int)x.amount && me.hp > (int)a.damage) continue;   // it would only knock itself out
+    if (!a.damage && x.effect >= EF_KO_LOW && a.cost <= opp.energy) return strike(opp, me, i);
     if (a.cost <= opp.energy) { can[n++] = i; best = max(best, (int)a.damage); }
-    else later = max(later, (int)a.damage);
+    else later = max(later, !a.damage && x.effect >= EF_KO_LOW ? 999 : (int)a.damage);   // worth saving up for
   }
   if (!n || (later > best && random(100) < 35)) return charge(opp);
   return strike(opp, me, can[random(n)]);
@@ -1566,7 +1581,7 @@ bool readBody(JsonDocument& doc) {
 
 String fighterJson(const Fighter& f, bool withSprite) {
   if (!f.in) return "null";
-  return "{\"hp\":" + String(f.hp) + ",\"energy\":" + String(f.energy) + ",\"doom\":" + String(f.doomed ? "true" : "false") + ",\"rest\":" + String(f.rest) + ",\"hurt\":" + String(f.hurt) + ",\"burn\":" + String(f.burning ? "true" : "false") + ",\"card\":" + cardJson(f.c, -1, withSprite) + "}";
+  return "{\"hp\":" + String(f.hp) + ",\"energy\":" + String(f.energy) + ",\"doom\":" + String(f.doomed ? "true" : "false") + ",\"rest\":" + String(f.rest) + ",\"how\":" + String(f.miss ? f.how : 0) + ",\"hurt\":" + String(f.hurt) + ",\"burn\":" + String(f.burning ? "true" : "false") + ",\"card\":" + cardJson(f.c, -1, withSprite) + "}";
 }
 
 // GET /api/state?lite=1 leaves the sprites out, for a phone that already has them
@@ -1694,6 +1709,7 @@ String resultText(const Blow& b) {
     if (b.weak) s += " Super hit!"; else if (b.resist) s += " Resisted";
     return s;
   }
+  if (b.effect == EF_KO_LOW && !b.worked) return "No KO: over " + String(b.amount) + " HP";
   if (b.effect && !b.worked) return b.coin == 0 ? "Tails! No effect" : "No effect";
   switch (b.effect) {
     case EF_ENERGY:    return "+" + String(b.amount) + " energy";
@@ -1703,7 +1719,7 @@ String resultText(const Blow& b) {
     case EF_BLOCKED:   return "Blocked!";
     case EF_POISONED:  return "Poisoned!";
     case EF_BURNED:    return "Burned!";
-    case EF_KO:        return "Gone!";
+    case EF_KO: case EF_KO_LOW: case EF_KO_ILL: return "Gone!";
     case EF_DOOM:      return "Doomed! One turn left";
   }
   if (b.heal) return "Healed " + String(b.heal);

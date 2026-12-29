@@ -2,6 +2,15 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.14.1
+
+Both of these were found by an 11-year-old checking the game against real cards.
+
+- **Knock-outs that depend on something now work.** Yveltal ex's Soul Destroyer knocks out a rival with 50 HP or less left, and Mega Darkrai ex's Abyss Eye knocks out one that's asleep, poisoned and so on. They used to give energy instead. The same goes for Lycanroc VMAX, Armaldo, Darkrai-GX and Jynx ex
+- The button says what it needs, and shows a black **KO!** when it would work right now
+- Your rival waits for the right moment, and never misses it
+- Cards you've already saved are read again the first time you open Cards
+
 ## 0.14.0
 Two names for two places: **your collection**, and **the Pokécard universe** for every other card.
 

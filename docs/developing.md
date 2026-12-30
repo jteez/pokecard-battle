@@ -14,6 +14,7 @@ notices and sends the full-size page.
 |---|---|
 | Battle rules | `pokecard-battle.ino`, `tools/mock-board.js`, and `playTurn()` in `page.h` |
 | Attack effects (`fxShape`) and type symbols | `pokecard-battle.ino` and `page.h` |
+| Anything that differs between an ESP8266 and an ESP32 | `board.h`. Build for both after changing it |
 | Animation times | `MS_...` in `pokecard-battle.ino`, `STEP` in `page.h` |
 
 If `toBattle()` in `page.h` learns to read more from a card, add one to `RULES`, and saved cards are read again.

@@ -2,6 +2,12 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.17.0
+
+- **Designed to run on an ESP32 as well,** with or without a screen. It's the same download: choose your board in Arduino, and it
+  builds the right version. It hasn't been tried on a real one yet, so please say how it goes
+- A new page lists the [compatible boards](docs/boards.md), and the set-up guide covers both
+
 ## 0.16.0
 
 Easier to set up, with or without the little screen.

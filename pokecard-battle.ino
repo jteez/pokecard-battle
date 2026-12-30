@@ -18,7 +18,7 @@
 //            Wi-Fi (2.4 GHz), go back to it on your phone, then scan the code again to play.
 //            If Chrome says the page timed out, allow it to use "nearby devices" (see README.md).
 //
-// FLASH BUTTON: hold 4 seconds to open the Wi-Fi setup hotspot again. Battles are run from the phone.
+// FLASH BUTTON: hold 5 seconds (it counts from 4) to open the Wi-Fi setup hotspot again. Battles are run from the phone.
 
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
@@ -33,7 +33,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.15.0"
+#define FW_VERSION "0.16.0"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -43,8 +43,10 @@ const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 // --- Wi-Fi timing ---
 #define AP_AFTER_MS       30000   // no Wi-Fi for this long -> open the setup hotspot
 #define AP_RETRY_MS       60000   // with the hotspot up, retry the saved network this often
-#define SETTLE_MS         14000   // after new Wi-Fi details work, wait this long before showing the code to play
 #define AP_LINGER_MS      4000    // on your Wi-Fi this long -> close the hotspot, so the phone goes back to that Wi-Fi too
+#define AP_READ_MS        12000   // but first give a phone on the set-up page this long to read the game's address
+#define SETTLE_MS         7000    // then wait this long for the phone to change Wi-Fi before showing the code to play
+#define AP_NAMED_MS       180000  // after set-up, a hotspot named after the address stays in the phone's Wi-Fi list this long
 #define AP_HOLD_MS        180000  // hotspot opened with the button stays up this long
 #define JOIN_TIMEOUT_MS   20000
 #define SAVE_RETRY_MS     10000
@@ -241,6 +243,11 @@ unsigned long lastApRetryMs = 0;
 unsigned long savedAtMs = 0;
 unsigned long joinStartedMs = 0;
 unsigned long apHoldStartMs = 0;  // hotspot opened with the button (0 = not)
+unsigned long toldAtMs = 0;       // when a phone on the hotspot was first told the game's address (0 = not yet)
+bool apNamed = false;             // the hotspot's name is the game's address
+unsigned long apNamedMs = 0;
+int apChannel = 1;
+bool hasScreen = false;
 String wifiResult = "";
 String networksFound;              // names seen just before the hotspot opened, one per line
 WiFiEventHandler onJoin, onLeave; // log phones joining and leaving the hotspot
@@ -1172,14 +1179,19 @@ void drawQr(const String& text) {
 // Nobody is playing yet: show how to connect. 1: join the board's own Wi-Fi. 2: open the set-up page.
 // 3, once it's on the home Wi-Fi: open the game.
 void drawWaiting() {
-  if (WiFi.status() == WL_CONNECTED && !apHoldStartMs && savedAtMs && connectedSinceMs && connectedSinceMs - savedAtMs < SAVE_RETRY_FOR_MS &&
-      millis() - connectedSinceMs < SETTLE_MS) {
+  bool settling = apNamed && millis() - apNamedMs < SETTLE_MS;
+  bool joining = !connectedSinceMs && (pendingConnect || (joinStartedMs && savedAtMs && millis() - savedAtMs < SAVE_RETRY_FOR_MS));
+  if (joining) {
+    drawBanner("Joining...", 1000);
+    drawWrapped(oledText(cfg.ssid).c_str(), 0, 28, 21, 2);
+  } else if (WiFi.status() == WL_CONNECTED && !apHoldStartMs && justSetUp() && (settling || (apActive && !apNamed))) {
+    long left = settling ? SETTLE_MS - (millis() - apNamedMs) : SETTLE_MS + AP_READ_MS - (toldAtMs ? millis() - toldAtMs : 0);
     // Scanning before the phone has left our hotspot would only time out
     drawBanner("Connected!", 1000);
     display.setCursor(0, 18); display.print("Wait for your phone");
     display.setCursor(0, 28); display.print("to go back to:");
     drawWrapped(oledText(cfg.ssid).c_str(), 0, 40, 21, 1);
-    display.setCursor(0, 55); display.print("Code to play in "); display.print((SETTLE_MS - (millis() - connectedSinceMs)) / 1000 + 1);
+    display.setCursor(0, 55); display.print("Code to play in "); display.print(max(left, 0L) / 1000 + 1);
   } else if (WiFi.status() == WL_CONNECTED && !(apActive && apHoldStartMs)) {
     String ip = WiFi.localIP().toString();
     String cards = String(cardCount) + (cardCount == 1 ? " card GBP " : " cards GBP ") + pounds(totalPence);
@@ -1277,6 +1289,7 @@ void drawScreen() {
     drawWaiting();
   }
 
+  if (!hasScreen) return;
   setInvert(flash);
   display.display();
 }
@@ -1296,10 +1309,14 @@ void drawIfDue() {
 // it's done before the hotspot opens, never while a phone is on it.
 void findNetworks() {
   networksFound = "";
-  int n = WiFi.scanNetworks(), shown = 0;
+  int n = WiFi.scanNetworks(), shown = 0, best = -1000;
   uint32_t taken = 1;                    // poke1, poke2 and so on: other boards setting up nearby
   for (int i = 0; i < n; i++) {
     String s = WiFi.SSID(i);
+    // Use the channel of the network it will probably join: the saved one, or the strongest. The radio can
+    // only be on one, so changing it later would drop the phone just as it's about to read the address.
+    int rank = s.length() && s == cfg.ssid ? 1000 : WiFi.RSSI(i);
+    if (rank > best) { best = rank; apChannel = WiFi.channel(i); }
     int k = s.startsWith("poke") ? s.substring(4).toInt() : 0;
     if (k > 0 && k < 32) { taken |= 1UL << k; continue; }
     if (shown >= 15) continue;
@@ -1349,9 +1366,11 @@ void startAP() {
   WiFi.setAutoReconnect(false);          // a station hunting for a missing network disturbs the hotspot
   WiFi.mode(strlen(cfg.ssid) ? WIFI_AP_STA : WIFI_AP);   // hotspot only, until there is a network to join
   WiFi.softAPConfig(apIP, apIP, IPAddress(255, 255, 255, 0));
-  WiFi.softAP(apName.c_str());
+  WiFi.softAP(apName.c_str(), NULL, apChannel);
   dnsUdp.begin(DNS_PORT);
   apActive = true;
+  apNamed = false;
+  toldAtMs = 0;
   lastApRetryMs = millis();
   Serial.println("Setup hotspot on: " + apName);
 }
@@ -1361,10 +1380,29 @@ void stopAP() {
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  apActive = false;
+  apActive = apNamed = false;
   apHoldStartMs = 0;
   Serial.println("Setup hotspot off.");
 }
+
+// Swaps the set-up hotspot for one named after the game's address. Nobody has to join it: leaving the set-up
+// page drops people into their phone's Wi-Fi list, so that's where the address is.
+void nameHotspot() {
+  if (!apActive) {
+    WiFi.mode(WIFI_AP_STA);
+    WiFi.softAPConfig(apIP, apIP, IPAddress(255, 255, 255, 0));
+    dnsUdp.begin(DNS_PORT);
+    apActive = true;
+  }
+  String name = "Pokecard " + WiFi.localIP().toString();
+  WiFi.softAP(name.c_str(), NULL, WiFi.channel());
+  apNamed = true;
+  apNamedMs = millis();
+  apHoldStartMs = 0;
+  Serial.println("Hotspot renamed: " + name);
+}
+
+bool justSetUp() { return savedAtMs && connectedSinceMs && connectedSinceMs - savedAtMs < SAVE_RETRY_FOR_MS; }
 
 void beginStation() {
   if (!strlen(cfg.ssid)) return;
@@ -1388,10 +1426,13 @@ void wifiTick() {
   unsigned long now = millis();
   bool up = WiFi.status() == WL_CONNECTED;
 
-  if (pendingConnect && (long)(now - pendingConnectAt) >= 0) {   // new settings from the setup page
+  if (pendingConnect) {                              // new settings from the setup page
+    if ((long)(now - pendingConnectAt) < 0) return;
     pendingConnect = false;
     lastConnectedMs = now;
+    WiFi.disconnect(false);                          // not before now, or the page's reply would be cut off
     beginStation();
+    return;
   }
 
   int st = WiFi.status();
@@ -1413,9 +1454,19 @@ void wifiTick() {
     }
     lastConnectedMs = now;
     bool held = apHoldStartMs && now - apHoldStartMs < AP_HOLD_MS;
-    if (apActive && !held && !pendingConnect && now - connectedSinceMs > AP_LINGER_MS) stopAP();
+    static unsigned long shownFor = 0;               // without a screen, show the address at every start too
+    if (apNamed) {
+      if ((long)(phoneSeenMs - apNamedMs) > 0 || now - apNamedMs > AP_NAMED_MS) stopAP();
+    } else if (apActive && !held && now - connectedSinceMs > AP_LINGER_MS && (!toldAtMs || now - toldAtMs > AP_READ_MS)) {
+      shownFor = connectedSinceMs;
+      if (justSetUp() || !hasScreen) nameHotspot(); else stopAP();
+    } else if (!apActive && !hasScreen && shownFor != connectedSinceMs) {
+      shownFor = connectedSinceMs;
+      nameHotspot();
+    }
   } else {
     if (connectedSinceMs) { wifiDrops++; Serial.println("Wi-Fi lost"); }
+    if (apNamed) stopAP();                           // the address in its name may no longer be right
     connectedSinceMs = 0;
     if (!apActive && (!strlen(cfg.ssid) || now - lastConnectedMs > AP_AFTER_MS)) startAP();
     // Just after saving, retry every 10 s even with the phone on the hotspot; otherwise every
@@ -1423,7 +1474,7 @@ void wifiTick() {
     bool afterSave = savedAtMs && now - savedAtMs < SAVE_RETRY_FOR_MS;
     bool retryDue = afterSave ? now - lastApRetryMs > SAVE_RETRY_MS
                               : WiFi.softAPgetStationNum() == 0 && now - lastApRetryMs > AP_RETRY_MS;
-    if (apActive && strlen(cfg.ssid) && !joinStartedMs && !pendingConnect && retryDue) {
+    if (apActive && strlen(cfg.ssid) && !joinStartedMs && retryDue) {
       lastApRetryMs = now;
       beginStation();
     }
@@ -1443,13 +1494,14 @@ input{width:100%;box-sizing:border-box;padding:12px;font:inherit;border:3px soli
 .bad{border:3px solid #0f380f;padding:8px}a{color:inherit}
 </style></head><body>)=====";
 
-bool onHotspot() { return apActive && server.client().localIP() == apIP; }
+// Goes by the phone's own address, so a phone on the hotspot gets the set-up page whichever address it asks for
+bool onHotspot() { IPAddress a = server.client().remoteIP(); return apActive && a[0] == apIP[0] && a[1] == apIP[1] && a[2] == apIP[2]; }
 
 void sendSetupPage() {
   String h = FPSTR(SETUP_HEAD);
   h.reserve(h.length() + 2600);
   h += "<h1>Pok&eacute;card Battle Wi-Fi setup</h1>";
-  if (WiFi.status() == WL_CONNECTED) h += "<p>Already on <b>" + htmlEsc(cfg.ssid) + "</b>. Choose another below, or leave it as it is.</p>";
+  if (WiFi.status() == WL_CONNECTED) h += "<p>Already on <b>" + htmlEsc(cfg.ssid) + "</b>. The game is at <b>" + WiFi.localIP().toString() + "</b> for phones on that Wi-Fi. To change it, choose another below.</p>";
   else if (strlen(cfg.ssid) && wifiResult.length()) h += "<p class='bad'>Last try to join <b>" + htmlEsc(cfg.ssid) + "</b>: " + wifiResult + "</p>";
   h += "<form method='POST' action='/setup'>";
   h += "<label for='ssid'>Wi-Fi network</label><input id='ssid' name='ssid' required maxlength='32' value='" + htmlEsc(cfg.ssid) + "' autocomplete='off' autocapitalize='none' autocorrect='off' spellcheck='false'>";
@@ -1475,6 +1527,8 @@ void saveWifi(const String& ssid, const String& pass) {
   EEPROM.put(0, cfg);
   Serial.println(EEPROM.commit() ? "Wi-Fi details saved" : "ERROR: couldn't save the Wi-Fi details");
   connectedSinceMs = 0;
+  toldAtMs = 0;
+  wifiResult = "joining";
   pendingConnect = true;
   pendingConnectAt = millis() + 1500;   // let the reply reach the phone first
   savedAtMs = millis();
@@ -1482,22 +1536,51 @@ void saveWifi(const String& ssid, const String& pass) {
   lastApRetryMs = pendingConnectAt;
 }
 
+// After saving. The sign-in window on a phone isn't its browser, and it shuts when the hotspot does. So this page
+// waits until the ESP has really joined, shows the address while there's time to read it, and then lets the phone go.
+// %NET% = the network's name, %AP% = 1 for a phone on the hotspot
+const char SAVED_PAGE[] PROGMEM = R"=====(<div id="wait"><h1>Joining...</h1><p>Joining <b>%NET%</b>. Keep this page open for a moment.</p></div>
+<div id="bad" class="bad" hidden><p>Couldn't join <b>%NET%</b>: <b id="why"></b>.</p><p><a href="/setup">Try again</a></p></div>
+<div id="ok" hidden><h1>It's on your Wi-Fi!</h1><p>The game's address is:</p>
+<p id="ip" style="font-size:1.7em;font-weight:bold;margin:8px 0;-webkit-user-select:all;user-select:all"></p>
+<button type="button" id="copy" style="margin:0">Copy it</button>
+<ol><li id="n"></li><li>Open your browser and type the address, or paste it. If your ESP has a screen, you can scan the code on that.</li></ol>
+<p class="hint" id="miss">Missed it? For 3 minutes your phone's Wi-Fi list also shows <b>Pokecard <span id="ip2"></span></b>. Don't join it, just read the number.</p></div>
+<a id="go" hidden style="padding:14px;text-align:center;font-weight:bold;background:#0f380f;color:#e3eeb4;text-decoration:none">Open the game</a>
+<script>
+var AP=%AP%,ip='',lost=0;
+function $(i){return document.getElementById(i)}
+var W=document.querySelector('#wait b').outerHTML;
+function link(){$('go').href='http://'+ip;$('go').hidden=false;$('go').style.display='block'}
+function left(n){$('n').innerHTML=!AP?'Your phone needs to be on '+W+'.':n>0?'In '+n+(n>1?' seconds':' second')+' this page may close, and your phone goes back to '+W+'.':'Check your phone is back on '+W+'. If not, choose it in its Wi-Fi settings.'}
+function tick(){fetch('/setup/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+lost=0;$('bad').hidden=!s.why;$('why').textContent=s.why;$('wait').hidden=!!(s.on||s.why);
+if(s.on){ip=s.ip;$('ok').hidden=false;$('miss').hidden=!AP;$('ip').textContent=$('ip2').textContent=ip;left(s.left);if(!AP)return link()}
+setTimeout(tick,1000)}).catch(function(){if(ip&&++lost>1){left(0);link()}else setTimeout(tick,1000)})}
+$('copy').onclick=function(){var t=document.createElement('textarea');t.value=ip;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();this.textContent='Copied'};
+setTimeout(tick,1500)
+</script></body></html>)=====";
+
 void handleSetupSave() {
   String ssid = server.arg("ssid");
   ssid.trim();
   if (!ssid.length()) { server.send(400, "text/plain", "Enter a Wi-Fi network"); return; }
   String h = FPSTR(SETUP_HEAD);
-  h += "<h1>Saved</h1><p>Joining <b>" + htmlEsc(ssid) + "</b>.</p><ol><li>" + apName + " will close by itself. Your phone should go back to your usual Wi-Fi. If it doesn't, choose it in your phone's settings.</li>"
-       "<li>Open the game here, or scan the new code on the little screen:</li></ol>"
-       "<a id='go' href='http://" HOST_NAME ".local' style='display:block;padding:14px;text-align:center;font-weight:bold;background:#0f380f;color:#e3eeb4;text-decoration:none'>Open the game</a>"
-       "<p class='hint'>From now on, <b>" HOST_NAME ".local</b> opens it from any phone on your Wi-Fi.</p>"
-       // The phone needs a few seconds to change Wi-Fi. Opened too early, the link would only time out.
-       "<script>var n=20,a=document.getElementById('go');a.onclick=function(e){if(n>0)e.preventDefault()};"
-       "(function t(){a.style.opacity=n>0?.55:1;a.textContent=n>0?'Open the game in '+n:'Open the game';if(n-->0)setTimeout(t,1000)})()</script>"
-       "<p class='hint'>If the screen still says to join " + apName + " after a minute, the network or password was wrong. Join it and try again.</p></body></html>";
-  server.send(200, "text/html", h);
-  WiFi.disconnect(false);
+  h += FPSTR(SAVED_PAGE);
+  h.replace("%AP%", onHotspot() ? "1" : "0");
+  h.replace("%NET%", htmlEsc(ssid));
+  sendReply(200, "text/html", h.c_str(), h.length());
   saveWifi(ssid, server.arg("pass"));
+}
+
+// How the joining is going, for the page above
+void handleSetupStatus() {
+  bool on = WiFi.status() == WL_CONNECTED && !pendingConnect && connectedSinceMs;
+  if (on && !toldAtMs && onHotspot()) { toldAtMs = millis(); Serial.println("Phone has the address"); }
+  bool bad = !on && wifiResult.length() && wifiResult != "joining" && wifiResult != "connected";
+  long left = toldAtMs ? (long)AP_READ_MS - (long)(millis() - toldAtMs) : 0;
+  sendJson(200, "{\"on\":" + String(on ? "true" : "false") + ",\"ip\":\"" + (on ? WiFi.localIP().toString() : String("")) +
+                "\",\"left\":" + String(max(0L, left / 1000)) + ",\"why\":\"" + (bad ? jsonEsc(wifiResult.c_str()) : String("")) + "\"}");
 }
 
 // Wi-Fi setup over USB: a line of  wifi<tab>network<tab>password   (tools/set-wifi.ps1 sends it)
@@ -1521,7 +1604,7 @@ void serialTick() {
       EEPROM.put(0, cfg); EEPROM.commit();
       Serial.println("Wi-Fi forgotten, restarting"); delay(200); ESP.restart();
     }
-    if (line == "hotspot" && !apActive) { apHoldStartMs = millis(); startAP(); }   // same as holding the button
+    if (line == "hotspot" && (!apActive || apNamed)) { apHoldStartMs = millis(); startAP(); }   // same as holding the button
     if (line == "screen") Serial.println("screen " + screenHex());
     if (line.startsWith("wifi\t") && b > a + 1) saveWifi(line.substring(a + 1, b), line.substring(b + 1));
     line = "";
@@ -1962,7 +2045,7 @@ void buttonTick() {
   if (down && !longDone && now - downAt > 4000) {
     longDone = true;
     apHoldStartMs = now;
-    if (!apActive) startAP();
+    if (!apActive || apNamed) startAP();
     me.in = opp.in = false; phase = PH_IDLE; clearScenes();
   }
   if (!down && downAt) {
@@ -2004,7 +2087,7 @@ void setup() {
   Serial.println("Last restart: " + ESP.getResetInfo());
   randomSeed(ESP.random());
 
-  findScreen();
+  hasScreen = findScreen();
   pinMode(BUTTON_PIN, INPUT_PULLUP);     // after the search, which may borrow this pin
   if (!display.begin(SSD1306_SWITCHCAPVCC, oledAddr, true, false)) Serial.println("OLED: not enough memory");
   display.setTextWrap(false);
@@ -2036,6 +2119,7 @@ void setup() {
   server.on("/", handleRoot);
   server.on("/setup", HTTP_GET, sendSetupPage);
   server.on("/setup", HTTP_POST, handleSetupSave);
+  server.on("/setup/status", HTTP_GET, handleSetupStatus);
   server.on("/api/state", HTTP_GET, handleState);
   server.on("/api/ping", HTTP_GET, []() { sendJson(200, "{}"); });   // the page is still open
   server.on("/api/screen", HTTP_GET, handleScreen);

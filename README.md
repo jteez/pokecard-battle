@@ -50,12 +50,12 @@ controls how your rival fights back.
 You need an ESP8266 board with a built-in 0.96" yellow and blue screen, sold as **HW-364** or **IdeaSpark ESP8266**,
 a USB cable that carries data, and the free [Arduino IDE](https://www.arduino.cc/en/software).
 
-**Check it says ESP8266, not ESP32.** Shops sell both with the same kind of screen, and the game doesn't run on an ESP32
-yet. [What the names mean](docs/setup.md#which-board)
+**Got an ESP32 instead?** The game is designed to run on an ordinary one too, even without a screen, but nobody has tried it
+yet. [Compatible boards](docs/boards.md)
 
 1. Download this project into a folder called `pokecard-battle`, and open `pokecard-battle.ino` in the
    Arduino IDE
-2. Add ESP8266 support and three libraries, choose your board, and upload
+2. Add support for your board and three libraries, choose your board, and upload
 3. Once it boots, scan the QR code on the little screen with your phone, then enter your home Wi-Fi name and password
 4. Once your phone is back on the same Wi-Fi, scan the new QR code and start fighting
 
@@ -94,8 +94,8 @@ The first battle was won that evening.
 
 ## Good to know
 
-- **Tested on one board so far:** an HW-364, with Android and iPhone. If you get it going on something else, please open an
-  issue and say so
+- **Tested on one board so far:** an HW-364, with Android and iPhone. [Others should work](docs/boards.md). If you get it
+  going on one, please open an issue and say so
 - **It isn't the full card game.** There's no deck or bench, so attacks that need one give a little energy instead
 - **Your phone needs the internet** to look up new cards and prices. Battles between saved cards work without it
 - **Anyone on your Wi-Fi can play with your ESP,** change your cards, etc. Pairing it with one phone, and locking it, is
@@ -106,6 +106,7 @@ The first battle was won that evening.
 | | |
 |---|---|
 | [Set it up](docs/setup.md) | Putting the game on your ESP, first use, and what to do if something doesn't work |
+| [Compatible boards](docs/boards.md) | What it runs on, with or without a screen |
 | [How to play](docs/how-to-play.md) | The rules, and how they differ from the real card game |
 | [Work on it](docs/developing.md) | Running it without an ESP, and what to keep in step |
 | [What's changed](CHANGELOG.md) | Version by version |
@@ -136,4 +137,4 @@ pictures, sprites or sounds. The photos here just show it running.
 Card details, pictures and prices come from [TCGdex](https://tcgdex.dev), sprites and cries from
 [PokéAPI](https://pokeapi.co), and exchange rates from [Frankfurter](https://frankfurter.dev). Prices are Cardmarket's
 trend price in pounds. The lettering is Press Start 2P and VT323. Thank you to all of them, and to the people behind the
-ESP8266 Arduino core, Adafruit's display libraries and ArduinoJson.
+ESP8266 and ESP32 Arduino cores, Adafruit's display libraries and ArduinoJson.

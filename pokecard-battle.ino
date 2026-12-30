@@ -1,4 +1,4 @@
-// Pokecard Battle - Pokemon card battles between your phone and an ESP8266 with a small OLED.
+// Pokecard Battle - Pokemon card battles between your phone and an ESP8266 or ESP32.
 // Copyright (C) 2026 James Thomsit
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -6,37 +6,34 @@
 // keeps the score, picks its own moves, draws the OLED and stores the card collection in flash.
 //
 // BEFORE UPLOADING (Arduino IDE)
-//   Board:      "NodeMCU 1.0 (ESP-12E Module)"   - an ESP-12F is the same chip
-//   Flash Size: "4MB (FS:2MB OTA:~1019KB)"       - the 2 MB is where the cards live
-//   Erase Flash: "Only Sketch"                   - "All Flash Contents" wipes your cards
+//   Pick your board under Tools > Board. This one sketch builds for either (board.h holds the differences).
+//   ESP8266:    "NodeMCU 1.0 (ESP-12E Module)"   - an ESP-12F is the same chip
+//               Flash Size "4MB (FS:2MB OTA:~1019KB)", where the 2 MB is where the cards live
+//               Erase Flash "Only Sketch"        - "All Flash Contents" wipes your cards
+//   ESP32:      "ESP32 Dev Module", with the usual settings
 //   Libraries:  Adafruit GFX, Adafruit SSD1306, ArduinoJson (version 7)
 //
-// OLED PINS: found automatically at start-up. IdeaSpark ESP8266 v3.2 is SDA=12, SCL=14; HW-364 and
-//            HW-36A boards are the other way round. Add a pair to OLED_PINS for any other board.
+// SCREEN:    optional. Its pins are found automatically at start-up. IdeaSpark ESP8266 v3.2 is SDA=12, SCL=14;
+//            HW-364 boards are the other way round. Add a pair to OLED_PINS in board.h for any other board.
 //
 // FIRST USE: scan the code on the screen, or join the "poke1" Wi-Fi on your phone. Choose your home
 //            Wi-Fi (2.4 GHz), go back to it on your phone, then scan the code again to play.
 //            If Chrome says the page timed out, allow it to use "nearby devices" (see README.md).
 //
-// FLASH BUTTON: hold 5 seconds (it counts from 4) to open the Wi-Fi setup hotspot again. Battles are run from the phone.
+// FLASH BUTTON (BOOT on an ESP32): hold 5 seconds (it counts from 4) to open the Wi-Fi setup hotspot again. Battles are run from the phone.
 
-#include <ESP8266WiFi.h>
-#include <ESP8266WebServer.h>
-#include <ESP8266mDNS.h>
+#include "board.h"
 #include <WiFiUdp.h>
-#include <Wire.h>
 #include <EEPROM.h>
-#include <LittleFS.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <ArduinoJson.h>
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.16.0"
+#define FW_VERSION "0.17.0"
 
-const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
-#define BUTTON_PIN 0        // the FLASH button
+#define BUTTON_PIN 0        // the FLASH button, or BOOT on an ESP32
 
 #define HOST_NAME "pokecard"     // http://pokecard.local
 
@@ -200,7 +197,7 @@ const byte DNS_PORT = 53;
 IPAddress apIP(4, 3, 2, 1);
 
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
-ESP8266WebServer server(80);
+GameServer server(80);
 WiFiUDP dnsUdp;
 
 Fighter me, opp;
@@ -212,6 +209,7 @@ uint8_t oledAddr = 0x3C;
 bool iWon = false, isDraw = false;
 
 uint32_t slotKey[MAX_CARDS];     // 0 = free
+int maxCards = MAX_CARDS;        // what there is room for
 int cardCount = 0;
 unsigned long pickedAtMs = 0;    // when a card was last chosen for the next battle
 uint32_t totalPence = 0;
@@ -250,10 +248,6 @@ int apChannel = 1;
 bool hasScreen = false;
 String wifiResult = "";
 String networksFound;              // names seen just before the hotspot opened, one per line
-WiFiEventHandler onJoin, onLeave; // log phones joining and leaving the hotspot
-int lastWifiStatus = -1;
-
-ADC_MODE(ADC_VCC);               // measure our own supply voltage, to spot a poor cable or charger
 
 // ---------------------------------------------------------------------------------------------
 // Text helpers
@@ -399,8 +393,8 @@ int findCard(const char* id, const char* variant, Card& found) {
 int saveCard(const Card& c, uint32_t oldPence, int slot) {
   bool isNew = slot < 0;
   if (isNew) {   // the lowest free slot, so files never have gaps
-    for (slot = 0; slot < MAX_CARDS && slotKey[slot]; slot++) {}
-    if (slot == MAX_CARDS) return -1;
+    for (slot = 0; slot < maxCards && slotKey[slot]; slot++) {}
+    if (slot == maxCards) return -1;
   }
   if (!writeSlot(slot, c)) return -1;
   slotKey[slot] = c.key;
@@ -1195,7 +1189,7 @@ void drawWaiting() {
   } else if (WiFi.status() == WL_CONNECTED && !(apActive && apHoldStartMs)) {
     String ip = WiFi.localIP().toString();
     String cards = String(cardCount) + (cardCount == 1 ? " card GBP " : " cards GBP ") + pounds(totalPence);
-    drawBanner(battleWaiting() ? (millis() / 3000 % 2 ? "Battle waiting!" : "Scan to carry on") : !storageOk ? "Set flash to FS:2MB" : cardCount && millis() / 4000 % 3 == 2 ? cards.c_str() : "Scan to join battle", 1000);
+    drawBanner(battleWaiting() ? (millis() / 3000 % 2 ? "Battle waiting!" : "Scan to carry on") : !storageOk ? SET_FLASH : cardCount && millis() / 4000 % 3 == 2 ? cards.c_str() : "Scan to join battle", 1000);
     drawQr("HTTP://" + ip);
     display.setCursor(54, 18); display.print("Use Wi-Fi:");
     drawWrapped(oledText(cfg.ssid).c_str(), 54, 28, 12, 2);
@@ -1406,20 +1400,12 @@ bool justSetUp() { return savedAtMs && connectedSinceMs && connectedSinceMs - sa
 
 void beginStation() {
   if (!strlen(cfg.ssid)) return;
-  WiFi.hostname(HOST_NAME);
+  WiFi.setHostname(HOST_NAME);
+  forgetJoinProblem();
   WiFi.begin(cfg.ssid, cfg.pass);
   joinStartedMs = millis();
   wifiResult = "joining";
   Serial.println("Joining " + String(cfg.ssid));
-}
-
-String wifiReasonFor(int st) {
-  switch (st) {
-    case WL_WRONG_PASSWORD: return "wrong password";
-    case WL_NO_SSID_AVAIL:  return "network not found";
-    case WL_CONNECT_FAILED: return "connect failed";
-    default:                return "";
-  }
 }
 
 void wifiTick() {
@@ -1435,12 +1421,8 @@ void wifiTick() {
     return;
   }
 
-  int st = WiFi.status();
-  if (st != lastWifiStatus) {
-    lastWifiStatus = st;
-    String why = wifiReasonFor(st);
-    if (why.length() && joinStartedMs) { wifiResult = why; joinStartedMs = 0; Serial.println("Wi-Fi: " + why); }
-  }
+  String why = joinProblem();
+  if (why.length() && joinStartedMs) { wifiResult = why; joinStartedMs = 0; Serial.println("Wi-Fi: " + why); }
   if (!up && joinStartedMs && now - joinStartedMs > JOIN_TIMEOUT_MS) { wifiResult = "no answer"; joinStartedMs = 0; }
 
   if (up) {
@@ -1621,7 +1603,7 @@ bool sendAll(const char* data, size_t len) {
   unsigned long quiet = millis();
   char chunk[536];                                  // one full packet: fewer packets, fewer to lose
   for (size_t done = 0; done < len;) {
-    size_t n = min(min(len - done, sizeof(chunk)), (size_t)client.availableForWrite());
+    size_t n = roomToSend(client, min(len - done, sizeof(chunk)));
     if (n) {
       memcpy_P(chunk, data + done, n);              // works for flash and memory alike
       n = client.write((const uint8_t*)chunk, n);
@@ -1643,7 +1625,16 @@ void sendReply(int code, const char* type, const char* data, size_t len) {
   sendAll(data, len);
 }
 
+// Every /api/ request comes through here. Any of them means a phone has the page open
+void noteRequest() {
+  String url = server.uri();
+  if (!url.startsWith("/api/")) return;
+  phoneCheckedIn();
+  if (url != "/api/ping") Serial.printf("%s %s (%u bytes free)\n", server.method() == HTTP_GET ? "GET" : "POST", url.c_str(), ESP.getFreeHeap());
+}
+
 void sendJson(int code, const String& j) {
+  noteRequest();
   server.sendHeader("Cache-Control", "no-store");
   sendReply(code, "application/json", j.c_str(), j.length());
 }
@@ -1680,16 +1671,15 @@ String fighterJson(const Fighter& f, bool withSprite) {
 // GET /api/state?lite=1 leaves the sprites out, for a phone that already has them
 void handleState() {
   bool sprites = server.arg("lite") != "1";
-  const rst_info* start = ESP.getResetInfoPtr();
   String j;
   j.reserve(sprites ? 3800 : 1800);
   j += "{\"turn\":" + String(turnNo) + ",\"phase\":\"";
   j += phase == PH_READY ? "ready" : phase == PH_OVER ? "over" : "idle";
   j += "\",\"won\":" + String(iWon ? "true" : "false") + ",\"draw\":" + String(isDraw ? "true" : "false");
-  j += ",\"count\":" + String(cardCount) + ",\"max\":" + String(MAX_CARDS) + ",\"totalPence\":" + String(totalPence);
+  j += ",\"count\":" + String(cardCount) + ",\"max\":" + String(maxCards) + ",\"totalPence\":" + String(totalPence);
   j += ",\"fw\":\"" FW_VERSION "\",\"storage\":" + String(storageOk ? "true" : "false") + ",\"heap\":" + String(ESP.getFreeHeap());
-  j += ",\"uptime\":" + String(millis() / 1000) + ",\"started\":\"" + ESP.getResetReason() + "\",\"startCode\":" + String(start->reason);
-  j += ",\"signal\":" + String(WiFi.RSSI()) + ",\"wifiDrops\":" + String(wifiDrops) + ",\"mv\":" + String(ESP.getVcc());
+  j += ",\"uptime\":" + String(millis() / 1000) + ",\"started\":\"" + startReason() + "\",\"startCode\":" + String(startCode());
+  j += ",\"signal\":" + String(WiFi.RSSI()) + ",\"wifiDrops\":" + String(wifiDrops) + ",\"mv\":" + String(supplyMv());
   j += ",\"mvMin\":" + String(vccMin) + ",\"slowest\":" + String(slowestLoop);
   j += ",\"opp\":" + fighterJson(opp, sprites);
   j += ",\"me\":" + fighterJson(me, sprites) + "}";
@@ -1938,6 +1928,7 @@ void handleListCards() {
   int from = max(0, (int)server.arg("from").toInt());
   int n = constrain((int)server.arg("n").toInt(), 1, 50);
   bool sprites = server.arg("sprites") == "1";
+  noteRequest();
   server.sendHeader("Cache-Control", "no-store");
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");
@@ -1978,7 +1969,7 @@ void handleSaveCard() {
     if (!fresh.pence) { fresh.pence = work.pence; fresh.priceAt = work.priceAt; }
   }
   slot = saveCard(fresh, oldPence, slot);
-  if (slot < 0) { sendError(507, cardCount >= MAX_CARDS ? "The collection is full" : "The ESP couldn't write to its memory"); return; }
+  if (slot < 0) { sendError(507, cardCount >= maxCards ? "The collection is full" : "The ESP couldn't write to its memory"); return; }
   sendJson(200, savedJson(slot));
 }
 
@@ -2055,7 +2046,7 @@ void buttonTick() {
 
 // Is there a screen on these pins? Sets oledAddr when one answers.
 bool screenOn(uint8_t sda, uint8_t scl) {
-  Wire.begin(sda, scl);
+  startI2c(sda, scl);
   for (uint8_t addr : {0x3C, 0x3D}) {
     Wire.beginTransmission(addr);
     if (Wire.endTransmission() == 0) {
@@ -2071,21 +2062,19 @@ bool screenOn(uint8_t sda, uint8_t scl) {
 bool findScreen() {
   delay(100);                                     // give the screen time to wake up
   for (auto& p : OLED_PINS) if (screenOn(p[0], p[1])) return true;
-  static const uint8_t pins[] = {4, 5, 12, 13, 14, 2, 0};
-  for (uint8_t sda : pins) for (uint8_t scl : pins) {
+  for (uint8_t sda : OLED_MORE) for (uint8_t scl : OLED_MORE) {
     if (sda != scl && screenOn(sda, scl)) return true;
     yield();
   }
-  Serial.println("OLED not found");
-  Wire.begin(OLED_PINS[0][0], OLED_PINS[0][1]);
+  Serial.println("No screen found. The game works without one");
   return false;
 }
 
 void setup() {
   Serial.begin(115200);
   Serial.println("\nPokecard Battle " FW_VERSION);
-  Serial.println("Last restart: " + ESP.getResetInfo());
-  randomSeed(ESP.random());
+  Serial.println("Last restart: " + startReason());
+  randomSeed(hardwareRandom());
 
   hasScreen = findScreen();
   pinMode(BUTTON_PIN, INPUT_PULLUP);     // after the search, which may borrow this pin
@@ -2102,17 +2091,16 @@ void setup() {
   if (cfg.magic != CFG_MAGIC) { memset(&cfg, 0, sizeof(cfg)); cfg.magic = CFG_MAGIC; }
   cfg.ssid[32] = cfg.pass[64] = 0;
 
-  storageOk = LittleFS.begin();          // formats itself the first time
-  if (storageOk) loadIndex();
+  storageOk = startStorage();
+  if (storageOk) { maxCards = roomForCards(MAX_CARDS); loadIndex(); }
   Serial.printf("%d cards, %u bytes free memory\n", cardCount, ESP.getFreeHeap());
 
   WiFi.persistent(false);                // the Wi-Fi details are in our own settings
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();                     // forget anything an earlier program left behind
-  WiFi.setSleepMode(WIFI_NONE_SLEEP);    // answer the phone straight away
+  neverSleep();                          // answer the phone straight away
   WiFi.setAutoReconnect(true);
-  onJoin = WiFi.onSoftAPModeStationConnected([](const WiFiEventSoftAPModeStationConnected& e) { Serial.printf("Phone joined the hotspot (%d on it)\n", WiFi.softAPgetStationNum()); });
-  onLeave = WiFi.onSoftAPModeStationDisconnected([](const WiFiEventSoftAPModeStationDisconnected& e) { Serial.println("Phone left the hotspot"); });
+  watchWifi();
   lastConnectedMs = millis();
   if (strlen(cfg.ssid)) beginStation(); else startAP();
 
@@ -2135,12 +2123,7 @@ void setup() {
   server.on("/api/cards/delete", HTTP_POST, handleDeleteCard);
   server.on("/api/cards/clear", HTTP_POST, handleClearCards);
   server.onNotFound(handleNotFound);
-  server.addHook([](const String& method, const String& url, WiFiClient*, ESP8266WebServer::ContentTypeFunction) {
-    if (url.startsWith("/api/")) phoneCheckedIn();
-    if (url != "/api/ping") Serial.printf("%s %s (%u bytes free)\n", method.c_str(), url.c_str(), ESP.getFreeHeap());
-    return ESP8266WebServer::CLIENT_REQUEST_CAN_CONTINUE;
-  });
-  server.collectHeaders("If-None-Match");
+  keepHeader(server, "If-None-Match");
   server.begin();
 }
 
@@ -2148,7 +2131,7 @@ void loop() {
   unsigned long loopStart = millis();
   if (apActive) dnsTick();
   server.handleClient();
-  if (mdnsStarted) MDNS.update();
+  if (mdnsStarted) updateMdns();
   buttonTick();
   serialTick();
 
@@ -2159,7 +2142,7 @@ void loop() {
 
   // A line every 10 s while the hotspot is up, to show the board is keeping up
   static unsigned long lastVcc = 0;
-  if (now - lastVcc >= 500) { lastVcc = now; vccMin = min(vccMin, ESP.getVcc()); }
+  if (now - lastVcc >= 500) { lastVcc = now; vccMin = min(vccMin, supplyMv()); }
 
   loops++;
   slowestLoop = max(slowestLoop, millis() - loopStart);

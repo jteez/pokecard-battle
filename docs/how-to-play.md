@@ -35,9 +35,11 @@ for a battle.
 - **Charge** skips your attack for 1 extra energy
 - `30+` attacks flip a coin for a bonus. `20×` attacks hit 1 to 3 times
 - **Weak** and **resists** turn black when they count in this battle. A button shows what an attack will really do, like `30 ▸ 60`
-- **Asleep, paralysed, confused or blocked** means it misses a turn. **Poison and burns** hurt every turn
+- **Asleep, paralysed, confused or blocked** means it misses a turn. **Poison and burns** hurt
+  after every turn, yours and your rival's
 - Some big attacks have a price: hurting the attacker, using up all its energy, or resting next turn
 - A few finish the other side off altogether, at once or a turn later
+- If both are knocked out together, it's a draw, and neither card gets a win or a loss
 
 ## Random rivals
 

@@ -9,7 +9,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = 8788, PAGE = path.join(__dirname, '..', 'page.h');
 const SPECIAL = 3, MAX_ENERGY = 8;
 const HEAL = 1, ENERGY = 2, ASLEEP = 3, BLOCKED = 6, BURNED = 8, HURTS_SELF = 9, DRAINS = 10, RESTS = 11, KO = 12, DOOM = 13, KO_LOW = 14, KO_ILL = 15;   // Effect in pokecard-battle.ino
-let slots = [], me = null, opp = null, phase = 'idle', won = false;
+let slots = [], me = null, opp = null, phase = 'idle', won = false, draw = false;
 
 const page = () => fs.readFileSync(PAGE, 'utf8').split('R"=====(')[1].split(')====="')[0];
 const rnd = n => Math.floor(Math.random() * n);
@@ -41,6 +41,8 @@ const after = b => ({ ...b, hp: [me.hp, opp.hp], en: [me.energy, opp.energy] });
 const charge = a => { gain(a, 1); return blow({ charge: true }); };
 const missTurn = a => { a.miss = 2; a.rest = 0; gain(a, 1); return blow({ missed: true }); };
 const suffer = a => { const was = a.hp; a.hp = Math.max(0, a.hp - a.hurt); if (a.burn && rnd(2)) { a.hurt = 0; a.burn = false; } return was - a.hp; };
+// After every turn, both sides at the same moment, so both can be knocked out together
+const betweenTurns = () => opp.hp > 0 && me.hp > 0 ? [suffer(me), suffer(opp)] : [0, 0];
 const koNow = (d, m) => d.hp > 0 && (m.effect === KO_LOW ? d.hp <= m.amount : m.amount ? !!d.miss && d.how === ASLEEP : d.hurt > 0 || !!d.miss && d.how !== BLOCKED);
 function applyEffect(a, d, m, i, b) {
   const was = a.hp; b.worked = true;
@@ -93,7 +95,7 @@ function boardTurn() {
 }
 let turn = 0, lastReply = null;
 const bare = f => f && { ...f, how: f.miss ? f.how : 0, card: { ...f.card, sprite: undefined } };
-const state = (_, q) => ({ turn, phase, won, ...totals(), max: 1600, fw: 'mock', storage: true, heap: 0, uptime: 60, started: 'Pretend', signal: -50, wifiDrops: 0, mv: 3300, mvMin: 3300, slowest: 0, ...(q && q.get('lite') === '1' ? { opp: bare(opp), me: bare(me) } : { opp, me }) });
+const state = (_, q) => ({ turn, phase, won, draw, ...totals(), max: 1600, fw: 'mock', storage: true, heap: 0, uptime: 60, started: 'Pretend', signal: -50, wifiDrops: 0, mv: 3300, mvMin: 3300, slowest: 0, ...(q && q.get('lite') === '1' ? { opp: bare(opp), me: bare(me) } : { opp, me }) });
 
 const routes = {
   'GET /api/state': state,
@@ -127,19 +129,30 @@ const routes = {
     const myLastTurn = me.doom; let doom = '';
     const attack = after(j.charge ? charge(me) : strike(me, opp, j.attack)), mine = me.hp;
     if (myLastTurn && opp.hp > 0 && me.hp > 0) { me.hp = 0; doom = 'me'; }
-    let counterAttack = null, extraAttack = null; const hurt = [0, 0];
+    let counterAttack = null, extraAttack = null; const hurt = [betweenTurns()];
     if (opp.hp > 0 && me.hp > 0) {
       let b = opp.miss === 1 ? missTurn(opp) : boardTurn(); if (me.hp > 0) gain(me, 1); counterAttack = after(b);
       if (opp.doom && opp.hp > 0 && me.hp > 0) { opp.hp = 0; doom = 'opp'; }
-      if (me.miss === 1 && me.hp > 0 && opp.hp > 0) { me.miss = 2; me.rest = 0; if (me.doom) { me.hp = 0; doom = 'me'; } else { b = boardTurn(); if (me.hp > 0) gain(me, 1); extraAttack = after(b); } }
+      hurt.push(betweenTurns());
+      if (me.miss === 1 && me.hp > 0 && opp.hp > 0) {
+        me.miss = 2; me.rest = 0;
+        if (me.doom) { me.hp = 0; doom = 'me'; }
+        else {
+          hurt.push(betweenTurns());
+          if (me.hp > 0 && opp.hp > 0) {
+            b = boardTurn(); if (me.hp > 0) gain(me, 1); extraAttack = after(b);
+            if (opp.doom && opp.hp > 0 && me.hp > 0) { opp.hp = 0; doom = 'opp'; }
+            hurt.push(betweenTurns());
+          }
+        }
+      }
     }
-    if (opp.hp > 0 && me.hp > 0) { hurt[1] = suffer(opp); if (opp.hp > 0) hurt[0] = suffer(me); }
     if (!opp.hp || !me.hp) {
-      phase = 'over'; won = !opp.hp;
+      phase = 'over'; draw = !opp.hp && !me.hp; won = !opp.hp && !draw;
       const a = slots[findSlot(me.card)], b = slots[findSlot(opp.card)];
-      if (a) won ? a.wins++ : a.losses++; if (b) won ? b.losses++ : b.wins++;
+      if (!draw) { if (a) won ? a.wins++ : a.losses++; if (b) won ? b.losses++ : b.wins++; }
     }
-    turn++; return lastReply = { opponentHp: opp.hp, playerHp: me.hp, playerHpAfterAttack: mine, playerEnergy: me.energy, opponentEnergy: opp.energy, defeated: !opp.hp, over: phase === 'over', won: phase === 'over' && won, attack, counterAttack, extraAttack, hurt, doom };
+    turn++; return lastReply = { opponentHp: opp.hp, playerHp: me.hp, playerHpAfterAttack: mine, playerEnergy: me.energy, opponentEnergy: opp.energy, defeated: !opp.hp, over: phase === 'over', won: phase === 'over' && won, draw: phase === 'over' && draw, attack, counterAttack, extraAttack, hurt, doom };
   },
 };
 function set(j, put) {

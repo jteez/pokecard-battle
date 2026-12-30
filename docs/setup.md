@@ -67,9 +67,14 @@ It's been played on Android and iPhone, but only set up from Android so far.
    (If another one is being set up nearby, this one is `poke2`, and so on.)
 2. Tap **Sign in to Wi-Fi network** when it appears. If it doesn't, scan the new QR code on the screen.
 3. Pick your home Wi-Fi and type its password.
-4. `poke1` closes by itself, and your phone goes back to your usual Wi-Fi. If it doesn't, choose it in your phone's
+4. Wait a few seconds. The page shows the game's address, a number like `192.168.0.55`, with a button to copy it. If the
+   password was wrong, it says so and you can try again.
+5. `poke1` then closes by itself, and your phone goes back to your usual Wi-Fi. If it doesn't, choose it in your phone's
    settings.
-5. Tap **Open the game**, or scan the new QR code on the little screen.
+6. Scan the new QR code on the little screen, or open your browser and type the address.
+
+**Missed the address?** For three minutes it's in your phone's Wi-Fi list too, as a network called something like
+`Pokecard 192.168.0.55`. Don't join it, just read the number.
 
 <img src="pictures/connected.png" width="240" alt="The little screen says: Connected! Wait for your phone to go back to: Your home Wi-Fi. Code to play in 9">
 
@@ -98,7 +103,7 @@ from step 2.
 
 ## Changing the Wi-Fi
 
-Hold the FLASH button for 4 seconds to open `poke1`, then follow **First use** again. The ESP keeps your old Wi-Fi until
+Hold the FLASH button for 5 seconds to open `poke1`, then follow **First use** again. The ESP keeps your old Wi-Fi until
 you save a new one.
 
 If your Wi-Fi goes away, `poke1` opens by itself after 30 seconds, and closes again when the Wi-Fi is back.

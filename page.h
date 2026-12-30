@@ -165,7 +165,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
    <li><b>Charge</b> skips your attack for 1 extra energy.</li>
    <li><b>Weak</b> and <b>resists</b> are about the attacker's type. Weak usually means double damage. Resists means less.</li>
    <li>A + attack flips a coin for a bonus. A &times; attack hits 1 to 3 times.</li>
-   <li>Moves with no damage heal, add energy, or stop the other one: asleep, paralysed, confused or blocked means it misses a turn. Poison and burns hurt every turn.</li>
+   <li>Moves with no damage heal, add energy, or stop the other one: asleep, paralysed, confused or blocked means it misses a turn. Poison and burns hurt after every turn, yours and your rival's. If both are knocked out together, it's a draw.</li>
    <li>Some attacks do something else too, or have a price, such as hurting itself. <b>Heads</b> and <b>tails</b> mean a coin decides.</li></ul></details>
   <details><summary>Battle log</summary><ol class="log" id="log"></ol></details></details>
   <button class="link" id="quit">Leave this battle</button></div>
@@ -544,12 +544,12 @@ function setHp(w,hp){const full=state[w==='o'?'opp':'me'].card.hp;$(w+'Bar').sty
 function drawBattle(){
   const{me,opp,phase}=state,on=phase!=='idle';$('noBattle').hidden=on;$('fight').hidden=!on;if(!on)return drawSlots();
   for(const[w,f]of[['o',opp],['m',me]]){$(w+'Name').textContent=f.card.name;setHp(w,f.hp);$(w+'En').textContent=pips(f.energy);$(w+'Pic').classList.toggle('gone',f.hp<=0);drawScene($(w+'Pic'),fromHex(f.card.sprite));
-    const foe=w==='o'?me:opp;$(w+'Type').replaceChildren(...syms(f.card));$(w+'Type').onclick=()=>toast(`${f.card.name} is a ${[f.card.type,f.card.type2].filter(Boolean).join(' and ')} type.`);$(w+'Why').replaceChildren(...(f.doom?[el('button',{type:'button',className:'chip on',onclick:()=>toast(`${f.card.name} will be knocked out at the end of its next turn.`)},'doomed')]:[]),...(f.hurt?[el('button',{type:'button',className:'chip on',onclick:()=>toast(`${f.card.name} loses ${f.hurt} HP every turn.`+(f.burn?' The burn may heal by itself.':''))},`${f.burn?'burned':'poisoned'} \u2212${f.hurt}`)]:[]),...chips(f.card,foe.card))}
+    const foe=w==='o'?me:opp;$(w+'Type').replaceChildren(...syms(f.card));$(w+'Type').onclick=()=>toast(`${f.card.name} is a ${[f.card.type,f.card.type2].filter(Boolean).join(' and ')} type.`);$(w+'Why').replaceChildren(...(f.doom?[el('button',{type:'button',className:'chip on',onclick:()=>toast(`${f.card.name} will be knocked out at the end of its next turn.`)},'doomed')]:[]),...(f.hurt?[el('button',{type:'button',className:'chip on',onclick:()=>toast(`${f.card.name} loses ${f.hurt} HP after every turn, yours and your rival's.`+(f.burn?' The burn may heal by itself.':''))},`${f.burn?'burned':'poisoned'} \u2212${f.hurt}`)]:[]),...chips(f.card,foe.card))}
   drawLegend(opp.card,me.card);
-  if(phase==='over'){turnOf('');$('say').textContent=ending(state.won)}
+  if(phase==='over'){turnOf('');$('say').textContent=ending(state)}
   else if(!busy){turnOf('m');$('say').textContent=`Your turn! What will ${me.card.name} do?`}
   drawMoves()}
-const ending=won=>won?`Rival's ${state.opp.card.name} is out. You win!`:`Your ${state.me.card.name} is out. Your rival wins!`;
+const ending=r=>r.draw?"Both are knocked out. It's a draw!":r.won?`Rival's ${state.opp.card.name} is out. You win!`:`Your ${state.me.card.name} is out. Your rival wins!`;
 function drawMoves(){const{me,opp,phase}=state;$('moves').classList.toggle('wait',busy);$('after').hidden=phase!=='over'||busy;$('quit').hidden=phase==='over';$('moves').hidden=phase==='over'&&!busy;
   $('moves').replaceChildren(...me.card.attacks.map((a,i)=>{const tired=me.rest===255||me.rest===i+1,poor=a.cost>me.energy||tired;return el('button',{className:'move'+(poor?' poor':''),disabled:busy||poor,onclick:()=>act({attack:i})},a.name,
     poor?el('span',{className:'need'},tired?'Resting this turn':`Needs ${a.cost}, have ${me.energy}`):also(a)?el('span',{className:'also'},also(a)):null,el('small',{},el('span',{},a.cost?'\u25cf'.repeat(a.cost):'free'),damage(a,me.card,opp.card,poor,opp)))}),
@@ -587,13 +587,17 @@ const act=guard(async body=>{
       land();say(outcome(b,whose(w)+f.card.name,(w==='m'?opp:me).card,whose(foe)));await sleep(STEP.blow);await fx;
       if(own){say(own<0?`${whose(w)}${f.card.name} hurts itself: ${-own} damage.`:`${whose(w)}${f.card.name} heals ${own} HP.`);if(own<0){shake($(w+'Pic'),-push);thump({resist:true})}setHp(w,b.hp[w==='m'?0:1]);await sleep(STEP.blow)}};
     const cost=b=>f=>f.card.attacks.find(a=>a.name===b.name)?.cost||0;
+    // Poison and burns, between turns. n = [me, opponent] and hp = where both were just before
+    const burnt=(f,...hits)=>hits.reduce((was,b)=>b?.worked&&(b.effect===7||b.effect===8)?b.effect===8:was,f.burn);
+    const ache=async(n,hp)=>{hp=[...hp];if(n)for(const[i,w,f,burn]of[[1,'o',opp,burnt(opp,A)],[0,'m',me,burnt(me,B,C)]])if(n[i]){hp[i]-=n[i];turnOf('');say(`${whose(w)}${f.card.name} loses ${n[i]} HP to ${burn?'its burn':'poison'}.`);shake($(w+'Pic'),w==='o'?1:-1);thump({resist:true});setHp(w,hp[i]);await sleep(STEP.blow)}return hp};
     await blow('m',me,A,Math.max(0,me.energy-(me.card.attacks[body.attack]?.cost||0)));
+    await ache(r.hurt[0],A.hp);
     if(B)await blow('o',opp,B,Math.max(0,Math.min(8,opp.energy+1)-cost(B)(opp)));
+    if(B)await ache(r.hurt[2],await ache(r.hurt[1],B.hp));   // [2] is the turn you miss
     if(C)await blow('o',opp,C,Math.max(0,Math.min(8,B.en[1]+1)-cost(C)(opp)));
-    let hp=(C||B||A).hp;
+    if(C)await ache(r.hurt[3],C.hp);
     if(r.doom){const w=r.doom==='me'?'m':'o',f=w==='m'?me:opp;turnOf('');say(`Time's up for ${w==='m'?'your ':"rival's "}${f.card.name}!`);shake($(w+'Pic'),w==='o'?1:-1);thump({weak:true});setHp(w,0);await sleep(STEP.blow)}
-    for(const[i,w,f]of[[1,'o',opp],[0,'m',me]])if(r.hurt[i]){hp=[...hp];hp[i]-=r.hurt[i];turnOf('');say(`${whose(w)}${f.card.name} loses ${r.hurt[i]} HP to ${(f.burn||[A,B,C].some(b=>b?.effect===8&&b.worked))?'its burn':'poison'}.`);shake($(w+'Pic'),w==='o'?1:-1);thump({resist:true});setHp(w,hp[i]);await sleep(STEP.blow)}
-    if(r.over){$(r.won?'oPic':'mPic').classList.add('gone');cry((r.won?opp:me).card,true);setTimeout(()=>jingle(r.won),900);turnOf('');say(ending(r.won));await sleep(900);mine=[]}
+    if(r.over){for(const[w,f,out]of[['o',opp,r.won||r.draw],['m',me,!r.won]])if(out){$(w+'Pic').classList.add('gone');cry(f.card,true)}if(!r.draw)setTimeout(()=>jingle(r.won),900);turnOf('');say(ending(r));await sleep(900);mine=[]}
   }finally{busy=false;await refresh(true)}});
 $('again').onclick=guard(async()=>{$('log').replaceChildren();state=await api('/api/rematch',{});drawBattle();enter()});
 $('newBattle').onclick=$('quit').onclick=guard(async()=>{if(busy)return;$('log').replaceChildren();state=await api('/api/reset',{});drawBattle();showWorth()});
@@ -641,7 +645,8 @@ function takeTurn(a,d){a.e=Math.min(8,a.e+1);const rest=a.rest;a.rest=0;if(a.mis
   let n=m.damage;if(m.kind===1&&rnd(2))n+=Math.max(10,Math.floor((Math.floor(n/2)+9)/10)*10);if(m.kind===2)n*=1+rnd(3);d.hp-=against(d.c,a.c,n);if(on)sway(a,d,m,i)}
 function sway(a,d,m,i){const e=m.effect||1;if(e===1)a.hp=Math.min(a.c.hp,a.hp+(m.amount||Math.max(10,Math.floor(a.c.hp*Math.max(1,m.cost)/100)*10)));else if(e===2)a.e=Math.min(8,a.e+m.amount);else if(e<7){if(!d.miss){d.miss=1;d.how=e}}else if(e<9){if(d.hurt<m.amount){d.hurt=m.amount;d.burn=e===8}}else if(e===9)a.hp-=m.amount;else if(e===10)a.e=0;else if(e===12)d.hp=0;else if(e===13)d.doom=true;else if(e>13){if(low(d,m))d.hp=0}else a.rest=m.amount?i+1:255}
 function ache(a){a.hp-=a.hurt;if(a.burn&&Math.random()<.5)a.hurt=a.burn=0}
-function odds(x,y,games=300){let won=0;for(let g=0;g<games;g++){const a={c:x,hp:x.hp,e:0,miss:0,hurt:0,rest:0},b={c:y,hp:y.hp,e:0,miss:0,hurt:0,rest:0};for(let t=0;t<120;t++){playTurn(a,b);if(b.hp<=0){won++;break}if(a.hp<=0)break;playTurn(b,a);if(b.hp<=0){won++;break}if(a.hp<=0)break;ache(b);if(b.hp<=0){won++;break}ache(a);if(a.hp<=0)break}}return won/games}
+function odds(x,y,games=300){let won=0;const out=(a,b)=>a.hp>0&&b.hp>0?false:(won+=a.hp>0?1:b.hp>0?0:.5,true),aches=(a,b)=>{ache(a);ache(b)};   // a draw counts as half
+  for(let g=0;g<games;g++){const a={c:x,hp:x.hp,e:0,miss:0,hurt:0,rest:0},b={c:y,hp:y.hp,e:0,miss:0,hurt:0,rest:0};for(let t=0;t<120;t++){playTurn(a,b);if(out(a,b))break;aches(a,b);if(out(a,b))break;playTurn(b,a);if(out(a,b))break;aches(a,b);if(out(a,b))break}}return won/games}
 const even=(a,b)=>1-2*Math.abs(odds(a,b)-.5);   // 1 = perfectly even, 0 = one side always wins
 const FAIR=.66;                                  // about one win in three, or better
 function forecast(a,b){const p=odds(a,b);return p>.88?'You should win easily.':p>.66?'You have the edge.':p<.12?"You're a huge underdog!":p<.34?"You're the underdog.":'This looks like a fair fight!'}

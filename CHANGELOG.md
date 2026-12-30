@@ -2,6 +2,25 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.16.0
+
+Easier to set up, with or without the little screen.
+
+- **The set-up page now waits until the ESP has really joined your Wi-Fi, then shows the game's address,** with a button to copy it. It used to count down, but the phone's sign-in window closes when the set-up Wi-Fi does, so the button at the end was often gone before it could be pressed
+- If the password was wrong, the page says so straight away
+- **The address is also in your phone's Wi-Fi list for three minutes,** as a network called something like `Pokecard 192.168.0.55`
+- Works without a screen: the address is put in the Wi-Fi list each time it starts, until a phone opens the game
+- The set-up Wi-Fi picks the channel your own Wi-Fi is likely to use, so your phone is less likely to be dropped while it's joining
+
+## 0.15.0
+
+Closer to the real rules, after a player asked what happens when a burn and a knock-out meet.
+
+- **Poison and burns hurt after every turn,** yours and your rival's. They used to wait until both had attacked, so a burned rival with 20 HP left could still knock you out first. They now do about twice as much over a battle
+- **If both are knocked out together, it's a draw.** Neither card gets a win or a loss. You used to win every time
+- Fair fights and the prediction before a battle know about both
+- **Refresh the page on your phone after updating**
+
 ## 0.14.1
 
 Found by playing with real cards, with help from an 11-year-old rules checker.

@@ -24,7 +24,8 @@ It's been played on Android and iPhone, but only set up from Android so far.
 
 **Get the game**
 
-1. On the [front page](../README.md), choose **Code > Download ZIP**, then unzip it.
+1. On the [project's main page](https://github.com/jteez/pokecard-battle), press the green **Code** button, choose **Download ZIP**,
+   then unzip it.
 2. **Rename the folder** from `pokecard-battle-main` to `pokecard-battle`. Arduino needs the folder and the file inside it to
    have the same name. If it offers to make the folder for you, say no, because it leaves the other files behind.
 3. Open the Arduino IDE. Choose **File > Open**, go into that folder, and pick `pokecard-battle.ino`.

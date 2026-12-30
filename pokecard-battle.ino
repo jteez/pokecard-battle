@@ -33,7 +33,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.14.1"
+#define FW_VERSION "0.15.0"
 
 const uint8_t OLED_PINS[][2] = {{12, 14}, {14, 12}};   // SDA, SCL to try
 #define BUTTON_PIN 0        // the FLASH button
@@ -207,7 +207,7 @@ Phase phase = PH_IDLE;
 uint32_t turnNo = 0;             // the move the board expects next. Lets a phone safely ask again
 String lastReply;                // the reply to the move before it
 uint8_t oledAddr = 0x3C;
-bool iWon = false;
+bool iWon = false, isDraw = false;
 
 uint32_t slotKey[MAX_CARDS];     // 0 = free
 int cardCount = 0;
@@ -215,7 +215,7 @@ unsigned long pickedAtMs = 0;    // when a card was last chosen for the next bat
 uint32_t totalPence = 0;
 bool storageOk = false;
 
-#define MAX_SCENES 16
+#define MAX_SCENES 22           // the longest round: three moves, four lots of poison and burns, and a knock-out
 Scene scenes[MAX_SCENES];
 int sceneCount = 0, sceneNow = 0;
 unsigned long sceneStart = 0;
@@ -581,7 +581,7 @@ Blow missTurn(Fighter& a) {
   return b;
 }
 
-// Poison and burns hurt at the end of a turn. A burn has an even chance of healing afterwards.
+// Poison and burns hurt after every turn. A burn has an even chance of healing afterwards.
 int suffer(Fighter& a) {
   int was = a.hp;
   a.hp = max(0, a.hp - a.hurt);
@@ -661,6 +661,7 @@ Blow opponentTurn() {
 }
 
 void recordResult() {
+  if (isDraw) return;
   int s = findCard(me.c.id, me.c.variant, work);
   if (s >= 0) { if (iWon) work.wins++; else work.losses++; writeSlot(s, work); }
   s = findCard(opp.c.id, opp.c.variant, work);
@@ -1042,6 +1043,15 @@ void drawSetup() {
 // The winner hops about under a banner, with stars, and the screen says what to do next
 void drawResult() {
   int t = min(millis() - overAtMs, 60000UL);
+  if (isDraw) {
+    drawBanner("It's a draw!", t);
+    drawSprite(0, 0, me);
+    drawSprite(80, 0, opp);
+    display.setTextSize(2); display.setTextColor(WHITE, BLACK);
+    display.setCursor(59, 33); display.print("=");
+    display.setTextSize(1); display.setTextColor(WHITE);
+    return;
+  }
   const Fighter& w = iWon ? me : opp;
   drawBanner(iWon ? "You win!" : "I win!", t);
   drawSprite(0, abs((int)(4 * sinf(t / 260.0f))), w);
@@ -1237,7 +1247,7 @@ void drawScreen() {
     drawSprite(dx, dy, s.mine ? me : opp);
     if (s.type == SC_KO) {
       display.setTextSize(2); display.setCursor(60, 20); display.print("KO!"); display.setTextSize(1);
-      display.setCursor(56 + drawTag(iWon, 56, 42) + 4, 43);   // iWon = the player won, so ME is out
+      display.setCursor(isDraw ? 56 : 56 + drawTag(iWon, 56, 42) + 4, 43);   // iWon = the player won, so ME is out
       display.print(s.text);
     } else {
       bool myPanel = s.type == SC_ME_HP || (s.type == SC_FX && s.fxOnMe);
@@ -1592,7 +1602,7 @@ void handleState() {
   j.reserve(sprites ? 3800 : 1800);
   j += "{\"turn\":" + String(turnNo) + ",\"phase\":\"";
   j += phase == PH_READY ? "ready" : phase == PH_OVER ? "over" : "idle";
-  j += "\",\"won\":" + String(iWon ? "true" : "false");
+  j += "\",\"won\":" + String(iWon ? "true" : "false") + ",\"draw\":" + String(isDraw ? "true" : "false");
   j += ",\"count\":" + String(cardCount) + ",\"max\":" + String(MAX_CARDS) + ",\"totalPence\":" + String(totalPence);
   j += ",\"fw\":\"" FW_VERSION "\",\"storage\":" + String(storageOk ? "true" : "false") + ",\"heap\":" + String(ESP.getFreeHeap());
   j += ",\"uptime\":" + String(millis() / 1000) + ",\"started\":\"" + ESP.getResetReason() + "\",\"startCode\":" + String(start->reason);
@@ -1736,6 +1746,20 @@ String blowJson(const Blow& b) {
          ",\"hp\":[" + String(me.hp) + "," + String(opp.hp) + "],\"en\":[" + String(me.energy) + "," + String(opp.energy) + "]}";
 }
 
+// Poison and burns hurt both sides at the same moment, so both can be knocked out together.
+// Gives back how much each side lost, as [me,opponent].
+String betweenTurns() {
+  int lost[2] = { 0, 0 };
+  if (opp.hp > 0 && me.hp > 0) for (int side = 1; side >= 0; side--) {
+    Fighter& f = side ? opp : me;
+    bool burn = f.burning;
+    if (!(lost[side] = suffer(f))) continue;
+    addScene(side ? SC_OPP_HP : SC_ME_HP, MS_BLOW, f.hp + lost[side], f.hp, String(burn ? "Burn! -" : "Poison! -") + String(lost[side]) + " HP");
+    scenes[sceneCount - 1].who = side ? WHO_ME : WHO_YOU;
+  }
+  return "[" + String(lost[0]) + "," + String(lost[1]) + "]";
+}
+
 // Body: {"attack":0} or {"charge":true}. The whole turn is worked out and answered at once; the
 // OLED then plays it back, so the phone never waits for an animation.
 void handleAttack() {
@@ -1771,6 +1795,7 @@ void handleAttack() {
   addSelf(mine, true, me.hp);
   if (myLastTurn && opp.hp > 0 && me.hp > 0) { addDoom(me, true); doom = "me"; }
 
+  String hurt = betweenTurns();
   if (opp.hp > 0 && me.hp > 0) {
     bool missed = opp.miss == 1;
     for (int go = 0; go < 2; go++) {                 // a second go only if the player has to miss a turn
@@ -1782,31 +1807,29 @@ void handleAttack() {
       else addBlow(opp, theirs, false, meBefore, me.hp);
       addSelf(theirs, false, opp.hp);
       if (opp.doomed && opp.hp > 0 && me.hp > 0) { addDoom(opp, false); doom = "opp"; }
+      hurt += "," + betweenTurns();
       if (me.miss != 1 || me.hp <= 0 || opp.hp <= 0) break;
       me.miss = 2; me.rest = 0;
       if (me.doomed) { addDoom(me, true); doom = "me"; break; }     // the turn it misses was its last
+      hurt += "," + betweenTurns();                  // the turn it misses still counts as one
+      if (me.hp <= 0 || opp.hp <= 0) break;
     }
-  }
-  int oppHurt = 0, meHurt = 0;
-  if (opp.hp > 0 && me.hp > 0) {
-    bool oppBurn = opp.burning, meBurn = me.burning;
-    if ((oppHurt = suffer(opp))) { addScene(SC_OPP_HP, MS_BLOW, opp.hp + oppHurt, opp.hp, String(oppBurn ? "Burn! -" : "Poison! -") + String(oppHurt) + " HP"); scenes[sceneCount - 1].who = WHO_ME; }
-    if (opp.hp > 0 && (meHurt = suffer(me))) { addScene(SC_ME_HP, MS_BLOW, me.hp + meHurt, me.hp, String(meBurn ? "Burn! -" : "Poison! -") + String(meHurt) + " HP"); scenes[sceneCount - 1].who = WHO_YOU; }
   }
 
   if (opp.hp <= 0 || me.hp <= 0) {
     phase = PH_OVER;
-    iWon = opp.hp <= 0;
-    addScene(SC_KO, MS_KO, 0, 0, "is out!", "Knocked out!");
+    isDraw = opp.hp <= 0 && me.hp <= 0;
+    iWon = opp.hp <= 0 && !isDraw;
+    addScene(SC_KO, MS_KO, 0, 0, isDraw ? "Both out!" : "is out!", "Knocked out!");
   }
 
   String j = "{\"opponentHp\":" + String(opp.hp) + ",\"playerHp\":" + String(me.hp);
   j += ",\"playerHpAfterAttack\":" + String(meAfterMine);
   j += ",\"playerEnergy\":" + String(me.energy) + ",\"opponentEnergy\":" + String(opp.energy);
   j += ",\"defeated\":" + String(opp.hp <= 0 ? "true" : "false") + ",\"over\":" + String(phase == PH_OVER ? "true" : "false");
-  j += ",\"won\":" + String(phase == PH_OVER && iWon ? "true" : "false");
+  j += ",\"won\":" + String(phase == PH_OVER && iWon ? "true" : "false") + ",\"draw\":" + String(phase == PH_OVER && isDraw ? "true" : "false");
   j += ",\"attack\":" + mineJson + ",\"counterAttack\":" + theirJson + ",\"extraAttack\":" + extraJson;
-  j += ",\"hurt\":[" + String(meHurt) + "," + String(oppHurt) + "],\"doom\":\"" + doom + "\"}";
+  j += ",\"hurt\":[" + hurt + "],\"doom\":\"" + doom + "\"}";
   turnNo++;
   lastReply = j;
   sendJson(200, j);

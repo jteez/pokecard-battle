@@ -2,6 +2,15 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.15.0
+
+Closer to the real rules, after a player asked what happens when a burn and a knock-out meet.
+
+- **Poison and burns hurt after every turn,** yours and your rival's. They used to wait until both had attacked, so a burned rival with 20 HP left could still knock you out first. They now do about twice as much over a battle
+- **If both are knocked out together, it's a draw.** Neither card gets a win or a loss. You used to win every time
+- Fair fights and the prediction before a battle know about both
+- **Refresh the page on your phone after updating**
+
 ## 0.14.1
 
 Found by playing with real cards, with help from an 11-year-old rules checker.

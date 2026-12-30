@@ -37,9 +37,10 @@ is where your rival lives, though, so without one you miss:
 
 ## What's different about each one
 
+[The set-up guide](setup.md) goes through all of this step by step.
+
 | | ESP8266 | ESP32 |
 |---|---|---|
-| Boards manager address | `https://arduino.esp8266.com/stable/package_esp8266com_index.json` | `https://espressif.github.io/arduino-esp32/package_esp32_index.json` |
 | Search the Boards Manager for | `esp8266` by ESP8266 Community | `esp32` by Espressif Systems |
 | Version it was built with | 3.1.2 | 3.0.7 |
 | Board to choose | NodeMCU 1.0 (ESP-12E Module) | ESP32 Dev Module |

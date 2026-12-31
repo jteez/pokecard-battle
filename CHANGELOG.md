@@ -2,6 +2,17 @@
 
 Built over Christmas 2026. Dates and times are in the commits.
 
+## 0.18.0
+
+Every attack on all 20,254 Pokémon cards was checked against what the game does with it, and the three biggest gaps are filled.
+
+- **Coins are flipped properly.** "Flip 4 coins, 20 damage for each heads" now does exactly that, and so does "until you get tails". It used to make up a bonus
+- **Damage for each energy** counts the energy: yours, your rival's, or both. The button works out the real number before you attack
+- **Attacks that use up some energy** do. Iron Boulder ex's Power Stomp uses 2 more than it costs, if you have them
+- The button says what the damage depends on
+- About 6 in 10 attacks now do exactly what's printed, up from about half. Another quarter need a team or a deck
+- Cards you've already saved are read again the first time you open Cards. **Refresh the page on your phone first**
+
 ## 0.17.0
 
 - **Designed to run on an ESP32 as well,** with or without a screen. It's the same download: choose your board in Arduino, and it

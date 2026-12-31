@@ -24,7 +24,7 @@ function clean(j) {
   return { id: t(j.id || j.name, 28), variant: t(j.variant, 36), name: t(j.name, 40), set: t(j.set, 40), number: t(j.number, 16), img: t(j.img, 48),
     type: t(j.type, 12), hp: j.hp | 0, dex: j.dex | 0, weakType: t(j.weakType, 12), weakVal: j.weakVal | 0, weakMul: j.weakMul ? 1 : 0, resType: t(j.resType, 12), resVal: j.resVal | 0,
     pence: j.pence | 0, priceAt: j.priceAt | 0, wins: j.wins | 0, losses: j.losses | 0,
-    attacks: (j.attacks || []).slice(0, 4).map(a => ({ name: t(a.name || 'Attack', 28), cost: Math.min(a.cost | 0, MAX_ENERGY), damage: a.damage | 0, kind: a.damage ? Math.min(a.kind | 0, 2) : SPECIAL, ...(!a.damage || a.effect || a.flip ? { effect: Math.min(a.effect | 0, KO_ILL), flip: Math.min(a.flip | 0, 3), amount: Math.min(a.amount | 0, 999) } : {}) })),
+    attacks: (j.attacks || []).slice(0, 4).map(a => ({ name: t(a.name || 'Attack', 28), cost: Math.min(a.cost | 0, MAX_ENERGY), damage: a.damage | 0, kind: a.damage ? Math.min(a.kind | 0, 2) : SPECIAL, ...(a.by ? { by: Math.min(a.by | 0, 7), count: Math.min(a.count | 0, 20), per: Math.min(a.per | 0, 999), cap: Math.min(a.cap | 0, 999) } : {}), ...(a.uses ? { uses: Math.min(a.uses | 0, MAX_ENERGY), usesOn: Math.min(a.usesOn | 0, 3) } : {}), ...(!a.damage || a.effect || a.flip ? { effect: Math.min(a.effect | 0, KO_ILL), flip: Math.min(a.flip | 0, 3), amount: Math.min(a.amount | 0, 999) } : {}) })),
     rules: j.rules | 0, ...(j.type2 ? { type2: t(j.type2, 12) } : {}), ...(j.weakType2 ? { weakType2: t(j.weakType2, 12) } : {}), ...(j.resType2 ? { resType2: t(j.resType2, 12) } : {}),
     sprite: j.sprite || '0'.repeat(576) };
 }
@@ -36,7 +36,7 @@ const start = () => {
 };
 const fight = () => { if (!me || !opp) fail(409, 'Pick both cards first'); start(); phase = 'ready'; lastReply = null; return state(); };
 const gain = (a, n) => { const was = a.energy; a.energy = Math.min(a.energy + n, MAX_ENERGY); return a.energy - was; };
-const blow = b => ({ charge: false, name: '', damage: 0, heal: 0, roll: -1, weak: false, resist: false, selfOnly: false, effect: 0, worked: false, missed: false, amount: 0, coin: -1, flip: 0, failed: false, self: 0, ...b });
+const blow = b => ({ charge: false, name: '', damage: 0, heal: 0, roll: -1, weak: false, resist: false, selfOnly: false, effect: 0, worked: false, missed: false, amount: 0, coin: -1, flip: 0, failed: false, self: 0, by: 0, used: 0, ...b });
 const after = b => ({ ...b, hp: [me.hp, opp.hp], en: [me.energy, opp.energy] });
 const charge = a => { gain(a, 1); return blow({ charge: true }); };
 const missTurn = a => { a.miss = 2; a.rest = 0; gain(a, 1); return blow({ missed: true }); };
@@ -60,24 +60,36 @@ function applyEffect(a, d, m, i, b) {
 }
 const isType = (c, t) => !!t && (c.type === t || c.type2 === t);
 const pointless = (a, d, m) => m.effect <= HEAL ? a.hp === a.card.hp : m.effect === ENERGY ? a.energy >= MAX_ENERGY - 1 : m.effect <= BLOCKED ? !!d.miss : m.effect === KO ? false : m.effect === DOOM ? d.doom : m.effect >= KO_LOW ? !koNow(d, m) : d.hurt >= m.amount;
+// Damage that grows: how many heads, or how much energy. had = its energy before paying
+const toss = n => { let k = 0; while (n-- > 0) k += rnd(2); return k; };
+const untilTails = () => { let k = 0; while (k < 20 && rnd(2)) k++; return k; };
+const howMany = (m, a, d, had, b) => m.by === 1 ? (m.count === 1 && b.flip ? b.coin : toss(m.count)) : m.by === 2 ? untilTails() : m.by === 3 ? toss(had) : m.by === 4 ? had : m.by === 5 ? a.energy : m.by === 6 ? d.energy : had + d.energy;
+function burnUp(a, m, b) {
+  if (!m.uses) return;
+  let on = b.coin; if (m.usesOn && on < 0) on = m.by === 1 && m.count === 1 && b.roll >= 0 ? b.roll : b.coin = rnd(2);
+  if (m.usesOn && (m.usesOn === 1) !== !!on) return;
+  b.used = Math.min(a.energy, m.uses); a.energy -= b.used;
+}
 function strike(a, d, i) {
-  const m = a.card.attacks[i], b = blow({ name: m.name });
+  const m = a.card.attacks[i], b = blow({ name: m.name }), had = a.energy;
   a.energy -= m.cost;
   b.effect = !m.damage && !m.effect ? HEAL : m.effect || 0; b.selfOnly = !m.damage && b.effect <= ENERGY; b.amount = m.amount || 0; b.flip = m.flip || 0;
   if (b.flip) b.coin = rnd(2);
   if (b.effect === KO) for (let k = 1; k < m.amount; k++) if (!rnd(2)) b.coin = 0;
   const works = b.effect && (!b.flip || (b.flip === 3 ? !b.coin : b.coin));
   if (b.flip === 2 && !b.coin) { b.failed = true; return b; }
-  if (!m.damage) { if (works) applyEffect(a, d, m, i, b); return b; }
+  if (!m.damage) { if (works) applyEffect(a, d, m, i, b); burnUp(a, m, b); return b; }
   let dmg = m.damage;
-  if (m.kind === 1) { b.roll = rnd(2); if (b.roll) dmg += Math.max(10, Math.floor((Math.floor(dmg / 2) + 9) / 10) * 10); }
-  if (m.kind === 2) { b.roll = 1 + rnd(3); dmg *= b.roll; }
-  {
+  if (m.by) { b.by = m.by; b.roll = howMany(m, a, d, had, b); dmg = (m.kind === 2 ? 0 : dmg) + Math.min(m.per * b.roll, m.cap || 9999); }
+  else if (m.kind === 1) { b.roll = rnd(2); if (b.roll) dmg += Math.max(10, Math.floor((Math.floor(dmg / 2) + 9) / 10) * 10); }
+  else if (m.kind === 2) { b.roll = 1 + rnd(3); dmg *= b.roll; }
+  if (dmg) {
     if (d.card.weakVal && (isType(a.card, d.card.weakType) || isType(a.card, d.card.weakType2))) { b.weak = true; dmg = d.card.weakMul ? dmg * d.card.weakVal : dmg + d.card.weakVal; }
     if (d.card.resVal && (isType(a.card, d.card.resType) || isType(a.card, d.card.resType2))) { b.resist = true; dmg = Math.max(0, dmg - d.card.resVal); }
   }
   b.damage = dmg; d.hp = Math.max(0, d.hp - dmg);
   if (works) applyEffect(a, d, m, i, b);
+  burnUp(a, m, b);
   return b;
 }
 function boardTurn() {

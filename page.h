@@ -164,7 +164,7 @@ progress{width:100%;height:18px;accent-color:var(--ink)}
    <li>&#9679; is energy. You both gain 1 a turn, and attacks spend it.</li>
    <li><b>Charge</b> skips your attack for 1 extra energy.</li>
    <li><b>Weak</b> and <b>resists</b> are about the attacker's type. Weak usually means double damage. Resists means less.</li>
-   <li>A + attack flips a coin for a bonus. A &times; attack hits 1 to 3 times.</li>
+   <li>A + attack can do more, and a &times; attack can hit several times. Under its name it says why: coins, or energy. If it doesn't, it's down to luck.</li>
    <li>Moves with no damage heal, add energy, or stop the other one: asleep, paralysed, confused or blocked means it misses a turn. Poison and burns hurt after every turn, yours and your rival's. If both are knocked out together, it's a draw.</li>
    <li>Some attacks do something else too, or have a price, such as hurting itself. <b>Heads</b> and <b>tails</b> mean a coin decides.</li></ul></details>
   <details><summary>Battle log</summary><ol class="log" id="log"></ol></details></details>
@@ -338,20 +338,51 @@ function extra(text){
   for(const s of S)if(sure(s)&&/prevent all/.test(s)&&/opponent's next turn/.test(t))return out(6,s);
   for(const s of S)if(sure(s)&&/this pokemon|itself|from it|remove/.test(s)&&(m=s.match(/heal (\d+|all) damage/)||s.match(/remove (\d+|all) damage counters?/)))return out(1,s,m[1]==='all'?999:/counter/.test(m[0])?m[1]*10:+m[1]);
   return fails?{effect:0,flip:2,amount:0}:null}
+// Damage that grows, read from an attack's text. by says what it grows with:
+// 1 so many coins, 2 coins until one is tails, 3 a coin for each of its energy, 4 each of its energy,
+// 5 each of its energy left after paying, 6 each of the other side's energy, 7 each energy on both sides.
+// per = damage for each one, count = how many coins, cap = the most it can add
+const lower=t=>(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\u2019/g,"'").replace(/<[^>]*>|\([^)]*\)/g,' ').replace(/\s+/g,' ');
+const howMany=w=>({a:1,an:1,one:1,two:2,three:3,four:4,five:5})[w]||+w||0;
+// Our energy has no type, so a type is taken to match on your own side. Only plain "energy" is counted on the other side.
+const ENERGY=/^(?:basic )?(?:(?:grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy|dragon|colorless|\{[a-z]\}) )?$/;
+const ownEnergy=(adj,who)=>ENERGY.test(adj)&&!/^(?:the defending|your opponent|each|any|1 of|2 of|both|your |all pokemon|that|them|it )/.test(who);
+function grows(text){const t=lower(text),S=t.split('.').map(x=>x.trim());let m;
+  const cap=+(t.match(/can't (?:add|do) more than (\d+) (?:more )?damage/)?.[1]||0),found=(by,per,more,count=0)=>({by,count,per,...(cap?{cap}:{}),more});
+  for(const s of S){if(/benched/.test(s))continue;
+    if((m=s.match(/does (?:\d+ damage (?=plus ))?(plus )?(\d+) (more )?(?:damage )?(?:for each|(?:times|multiplied by) the number of) heads/)||s.match(/^if heads, [^,;]*?does (?:\d+ damage )?(plus )?(\d+) (more )damage/))){const n=+m[2],more=!!(m[1]||m[3]);
+      const each=t.match(/flip a coin for each ([^.]*?)energy (?:cards? )?attached to ([^.]*)/),coins=howMany(t.match(/flip (\w+) coins?/)?.[1]);
+      if(/until you get tails/.test(t))return found(2,n,more);
+      if(/flip a coin for each/.test(t))return each&&ownEnergy(each[1],each[2])?found(3,n,more):null;
+      return coins?found(1,n,more,coins):null}
+    if(/^if /.test(s))continue;
+    if((m=s.match(/does (?:\d+ damage (?=plus ))?(plus )?(\d+) (more )?damage (?:for each|(?:times|multiplied by) the (?:amount|number) of) ([^.]*?)energy (?:cards? )?attached to (.*)/))){const[,plus,n,also,adj,who]=m,more=plus||also;
+      if(/^both active/.test(who))return adj?null:found(7,+n,!!more);
+      if(/^(?:the defending pokemon|your opponent's active pokemon|all of your opponent's pokemon)/.test(who))return adj?null:found(6,+n,!!more);
+      return ownEnergy(adj,who)?found(/not used to pay/.test(who)?5:4,+n,!!more):null}}
+  return null}
+// Energy it uses up as well as its cost. on: 0 = always, 1 = heads, 3 = tails
+function burnsUp(text){for(const s of lower(text).split('.')){
+  const m=s.trim().match(/^(?:if (heads|tails), )?discard (an?|\d+|two|three) ([^.]*?)energy (?:cards? )?(?:attached to|from) (.*)/);
+  if(m&&ownEnergy(m[3],m[4])&&!/unless|if you/.test(s))return{uses:howMany(m[2]),...(m[1]?{usesOn:m[1]==='heads'?1:3}:{})}}return null}
 // In a word or two. For an attack with damage, this goes under its name
 const EFFECT=['heals','heals','','sleep','paralyse','confuse','block','poison','burn','hurts itself','uses all its energy','then rests','KO','KO next turn','KO','KO'];
 const FLIP=['','heads: ','fails on tails','tails: '];
-function also(a){if(a.effect===14)return`if it has ${a.amount} HP or less left`;if(a.effect===15)return a.amount?"if it's asleep":"if it's asleep, poisoned or similar";if(!a.damage||!(a.effect||a.flip))return'';const w=!a.effect?'':a.effect===1?'heals '+(a.amount>998?'fully':a.amount):a.effect===9?'hurts itself '+a.amount:a.effect===11&&a.amount?'not twice in a row':EFFECT[a.effect];return FLIP[a.flip||0]+(a.flip===2&&w?', '+w:w)}
+function growth(a){const n=(a.kind===1?'+':'')+a.per;return!a.by?'':(a.by===1?a.count===1&&a.kind===1?'heads: '+n:`${a.count} coin${a.count>1?'s':''}, ${n} each`:['','','flips until tails, '+n+' each','a coin for each \u25cf, '+n+' each',n+' for each \u25cf',n+' for each spare \u25cf',n+' for each rival \u25cf',n+' for each \u25cf on both'][a.by])+(a.cap?`, up to +${a.cap}`:'')}
+const costsMore=a=>a.uses?FLIP[a.usesOn||0]+`uses ${a.uses} more \u25cf`:'';
+const also=a=>[growth(a),alsoDoes(a),costsMore(a)].filter(Boolean).join(', ');
+function alsoDoes(a){if(a.effect===14)return`if it has ${a.amount} HP or less left`;if(a.effect===15)return a.amount?"if it's asleep":"if it's asleep, poisoned or similar";if(!a.damage||!(a.effect||a.flip))return'';const w=!a.effect?'':a.effect===1?'heals '+(a.amount>998?'fully':a.amount):a.effect===9?'hurts itself '+a.amount:a.effect===11&&a.amount?'not twice in a row':EFFECT[a.effect];return FLIP[a.flip||0]+(a.flip===2&&w?', '+w:w)}
 const does=a=>a.damage?a.damage+['','+','\u00d7'][a.kind]:(a.flip?a.effect===12&&a.amount>1?a.amount+' heads: ':'heads: ':'')+(a.effect===2?`+${a.amount} \u25cf`:a.effect===1&&a.amount?'heals '+(a.amount>998?'all':a.amount):EFFECT[a.effect||0]);
 function toBattle(c){
-  let attacks=(c.attacks||[]).map(a=>{const s=String(a.damage??''),n=parseInt(s)||0;const cost=(a.cost||[]).length;return{name:a.name||'Attack',cost,damage:n,kind:!n?3:/[x\u00d7]/i.test(s)?2:s.includes('+')?1:0,...(n?extra(a.effect):special(a.effect,cost))}}).slice(0,4);
+  let attacks=(c.attacks||[]).map(a=>{const s=String(a.damage??''),n=parseInt(s)||0;const cost=(a.cost||[]).length;return{name:a.name||'Attack',cost,damage:n,kind:!n?3:/[x\u00d7]/i.test(s)?2:s.includes('+')?1:0,...(n?extra(a.effect):special(a.effect,cost)),...burnsUp(a.effect)}}).slice(0,4);
+  c.attacks?.slice(0,4).forEach((a,i)=>{const b=attacks[i],g=b.damage&&grows(a.effect);if(g){const{more,...rest}=g;Object.assign(b,rest,{kind:more?1:2})}});
   const hp=+c.hp||0;
   if(hp&&!attacks.some(a=>a.damage))attacks=[...attacks.slice(0,3),{name:'Tackle',cost:1,kind:0,damage:10}];
   const w=c.weaknesses?.[0],r=c.resistances?.[0],w2=c.weaknesses?.[1]?.type,r2=c.resistances?.[1]?.type,t2=c.types?.[1],num=s=>parseInt(String(s||'').replace(/\D/g,''))||0;
   const off=c.set?.cardCount?.official;
   return{id:c.id,name:c.name,set:c.set?.name||c.setName||'',number:/^\d+$/.test(c.localId)&&off?+c.localId+'/'+off:String(c.localId),img:(c.image||'').replace(ART,''),type:c.types?.[0]||'',hp,dex:c.dexId?.[0]||0,
     weakType:w?.type||'',weakVal:num(w?.value)||(w?2:0),weakMul:/^\+/.test(w?.value||'')?0:1,resType:r?.type||'',resVal:num(r?.value),attacks,rules:RULES,...(t2?{type2:t2}:{}),...(w2?{weakType2:w2}:{}),...(r2?{resType2:r2}:{})}}
-const RULES=4;   // how much of a card is read. Go up one when toBattle() learns more, and saved cards are read again
+const RULES=5;   // how much of a card is read. Go up one when toBattle() learns more, and saved cards are read again
 const fights=c=>c.hp>0&&c.attacks.some(a=>a.damage);
 
 // ---- sprites: 48x48, 1 bit, rows of 6 bytes, left pixel = high bit (drawBitmap format) ----
@@ -524,8 +555,14 @@ function chips(c,foe){if(!hintsOn())return[];
 // Would a knock-out that needs something work right now? Same as koNow() on the board
 const koNow=(d,m)=>d.hp>0&&(m.effect===14?d.hp<=m.amount:m.amount?d.how===3:d.hurt>0||d.how>2&&d.how<6);
 // The result goes on the attack: 30 \u25b8 60
-function damage(a,c,foe,poor,f){if(!a.damage)return a.effect>13&&!poor&&koNow(f,a)?el('span',{className:'dmg on'},'KO!'):el('span',{className:'dmg'},does(a));
-  const base=a.damage+['','+','\u00d7'][a.kind],n=against(foe,c,a.damage),changed=hintsOn()&&n!==a.damage,now=a.kind===2?n+'\u2013'+against(foe,c,a.damage*3):n+(a.kind===1?'+':'');
+// The least and most a growing attack can do before weakness, with this much energy on each side. null = no limit
+function reach(a,mine,theirs){const base=a.kind===2?0:a.damage,left=mine-a.cost,add=k=>base+Math.min(a.per*k,a.cap||9999);
+  if(a.by===2)return[base,null];if(a.by===1||a.by===3)return[base,add(a.by===1?a.count:mine)];const n=add([mine,left,theirs,mine+theirs][a.by-4]);return[n,n]}
+function damage(a,c,foe,poor,f,m){if(!a.damage)return a.effect>13&&!poor&&koNow(f,a)?el('span',{className:'dmg on'},'KO!'):el('span',{className:'dmg'},does(a));
+  const base=a.damage+['','+','\u00d7'][a.kind];
+  if(a.by&&!poor&&hintsOn()){const hit=n=>n?against(foe,c,n):0,[lo,hi]=reach(a,m.energy,f.energy),sum=lo===hi;
+    if(sum||hit(a.damage)!==a.damage)return el('span',{className:'dmg on'},sym(c.type,'on'),`${base} \u25b8 ${hit(lo)}${sum?'':hi===null?'+':'\u2013'+hit(hi)}`)}
+  const n=against(foe,c,a.damage),changed=hintsOn()&&n!==a.damage,now=a.kind===2?n+'\u2013'+against(foe,c,a.damage*3):n+(a.kind===1?'+':'');
   return poor?el('span',{className:'dmg'},sym(c.type,'off'),changed?now:base):changed?el('span',{className:'dmg on'},sym(c.type,'on'),`${base} \u25b8 ${now}`):el('span',{className:'dmg'},sym(c.type),base)}
 function drawLegend(a,b){const here=[...new Set([a,b].flatMap(c=>[c.type,c.type2,c.weakType,c.weakType2,c.resType,c.resType2]))].filter(t=>FX.includes(t)),row=t=>el('span',{},sym(t),' '+t);
   $('legend').replaceChildren(el('h3',{},'In this battle'),...here.map(row),el('h3',{},'What they mean'),el('span',{},'\u25cf energy'),el('span',{},el('span',{className:'on',style:'padding:0 6px'},'black'),' counts now'),el('span',{},'30 \u25b8 60 real damage'),el('span',{className:'off'},'faded: not this time'),
@@ -552,16 +589,19 @@ function drawBattle(){
 const ending=r=>r.draw?"Both are knocked out. It's a draw!":r.won?`Rival's ${state.opp.card.name} is out. You win!`:`Your ${state.me.card.name} is out. Your rival wins!`;
 function drawMoves(){const{me,opp,phase}=state;$('moves').classList.toggle('wait',busy);$('after').hidden=phase!=='over'||busy;$('quit').hidden=phase==='over';$('moves').hidden=phase==='over'&&!busy;
   $('moves').replaceChildren(...me.card.attacks.map((a,i)=>{const tired=me.rest===255||me.rest===i+1,poor=a.cost>me.energy||tired;return el('button',{className:'move'+(poor?' poor':''),disabled:busy||poor,onclick:()=>act({attack:i})},a.name,
-    poor?el('span',{className:'need'},tired?'Resting this turn':`Needs ${a.cost}, have ${me.energy}`):also(a)?el('span',{className:'also'},also(a)):null,el('small',{},el('span',{},a.cost?'\u25cf'.repeat(a.cost):'free'),damage(a,me.card,opp.card,poor,opp)))}),
+    poor?el('span',{className:'need'},tired?'Resting this turn':`Needs ${a.cost}, have ${me.energy}`):also(a)?el('span',{className:'also'},also(a)):null,el('small',{},el('span',{},a.cost?'\u25cf'.repeat(a.cost):'free'),damage(a,me.card,opp.card,poor,opp,me)))}),
     el('button',{className:'move',disabled:busy,onclick:()=>act({charge:true})},'Charge',el('small',{},el('span',{},'free'),el('span',{},'+1 \u25cf'))))}
 function log(t){$('log').prepend(el('li',{},t))}
 function say(t){$('say').textContent=t;log(t)}
 function outcome(b,who,d,ds){   // d = the card that was hit, ds = whose it is
-  if(b.charge)return who+' stores 1 extra energy.';if(b.missed)return'It gets its energy, but no attack.';if(b.failed)return'Tails. The attack fails!';if(b.effect&&!b.damage){const h=b.coin===1?'Heads! ':'';if(!b.worked)return b.effect===14?`${ds}${d.name} has more than ${b.amount} HP left, so nothing happens.`:b.effect===15?`${ds}${d.name} isn't ${b.amount?'asleep':'asleep, poisoned or anything like that'}, so nothing happens.`:b.coin===0?'Tails. Nothing happens.':h+'It makes no difference.';if(b.effect===2)return`${h}${who} gains ${b.amount} energy.`;if(b.effect>2)return h+ds+d.name+[' falls asleep! It misses a turn.',' is paralysed! It misses a turn.',' is confused! It misses a turn.',' is blocked! It misses a turn.',` is poisoned! It loses ${b.amount} HP every turn.`,` is burned! It loses ${b.amount} HP every turn.`,'','','',' is knocked out!',' is doomed! It will be knocked out at the end of its next turn.',' is knocked out!',' is knocked out!'][b.effect-3];if(b.heal)return`${h}${who} heals ${b.heal} HP.`}if(!b.damage)return b.resist?ds+d.name+' resists all of it!':'No effect.';
+  if(b.charge)return who+' stores 1 extra energy.';if(b.missed)return'It gets its energy, but no attack.';if(b.failed)return'Tails. The attack fails!';if(b.effect&&!b.damage&&!b.by){const h=b.coin===1?'Heads! ':'';if(!b.worked)return b.effect===14?`${ds}${d.name} has more than ${b.amount} HP left, so nothing happens.`:b.effect===15?`${ds}${d.name} isn't ${b.amount?'asleep':'asleep, poisoned or anything like that'}, so nothing happens.`:b.coin===0?'Tails. Nothing happens.':h+'It makes no difference.';if(b.effect===2)return`${h}${who} gains ${b.amount} energy.`;if(b.effect>2)return h+ds+d.name+[' falls asleep! It misses a turn.',' is paralysed! It misses a turn.',' is confused! It misses a turn.',' is blocked! It misses a turn.',` is poisoned! It loses ${b.amount} HP every turn.`,` is burned! It loses ${b.amount} HP every turn.`,'','','',' is knocked out!',' is doomed! It will be knocked out at the end of its next turn.',' is knocked out!',' is knocked out!'][b.effect-3];if(b.heal)return`${h}${who} heals ${b.heal} HP.`}if(!b.damage&&(b.resist||!b.by))return b.resist?ds+d.name+' resists all of it!':'No effect.';
   const n=b.damage,sum=b.weak&&!b.resist?(d.weakMul?`${n/d.weakVal} \u00d7 ${d.weakVal} = ${n}`:`${n-d.weakVal} + ${d.weakVal} = ${n}`)+'. Super effective!':b.resist&&!b.weak?`${n+d.resVal} \u2212 ${d.resVal} = ${n}. It resists some of it.`:n+' damage.';
-  return(b.roll<0?'':b.coin?(b.roll?'Heads! ':'Tails. '):`Hits ${b.roll} time${b.roll>1?'s':''}. `)+sum+besides(b,who,ds+d.name)}
+  return tally(b)+(n?sum:'No damage.')+besides(b,who,ds+d.name)}
+// What the coins or the energy came to
+const tally=b=>b.roll<0?'':b.by>3?`${b.roll} energy. `:b.by&&!b.one?`${b.roll||'No'} heads. `:b.by||b.plus?(b.roll?'Heads! ':'Tails. '):`Hits ${b.roll} time${b.roll>1?'s':''}. `;
 // What the attack did as well as its damage. Hurting or healing itself gets its own step
-function besides(b,who,them){if(!b.effect&&b.flip!==2)return'';if(!b.worked)return b.flip===1&&!b.coin?' Tails, so nothing extra.':b.flip===3&&b.coin?' Heads, so no harm done.':'';
+const besides=(b,who,them)=>extras(b,who,them)+(b.used?` It uses up ${b.used} more energy.`:'');
+function extras(b,who,them){if(!b.effect&&b.flip!==2)return'';if(!b.worked)return b.flip===1&&!b.coin?' Tails, so nothing extra.':b.flip===3&&b.coin?' Heads, so no harm done.':'';
   return(b.coin===1&&b.flip===1?' Heads!':'')+({3:` ${them} falls asleep!`,4:` ${them} is paralysed!`,5:` ${them} is confused!`,6:` ${them} is blocked!`,7:` ${them} is poisoned!`,8:` ${them} is burned!`,12:` ${them} is knocked out!`,13:` ${them} is doomed!`,10:' All its energy is used up.',11:` ${who} must rest next turn.`}[b.effect]||'')}
 const still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 // Same damped wobble as the board: every swing is smaller and slower than the last. side: -1 = pushed left first.
@@ -573,7 +613,7 @@ const act=guard(async body=>{
   if(busy)return;busy=true;drawMoves();
   try{
     const r=await api('/api/player-attack',{...body,turn:state.turn}),{me,opp}=state,A=r.attack,B=r.counterAttack,C=r.extraAttack;
-    A.coin=me.card.attacks[body.attack]?.kind===1;for(const b of[B,C])if(b)b.coin=opp.card.attacks.find(a=>a.name===b.name)?.kind===1;
+    for(const b of[A,B,C])if(b){const a=b===A?me.card.attacks[body.attack]:opp.card.attacks.find(a=>a.name===b.name);b.plus=a?.kind===1;b.one=a?.by===1&&a.count===1}
     // One side's move. Charging and healing play on the one doing it and carry on while the result shows.
     // Every move comes with both sides' HP and energy afterwards: b.hp and b.en are [me, opponent].
     const blow=async(w,f,b,spent)=>{turnOf(w);const foe=w==='m'?'o':'m',self=b.charge||b.selfOnly,push=w==='m'?1:-1;
@@ -641,8 +681,13 @@ function takeTurn(a,d){a.e=Math.min(8,a.e+1);const rest=a.rest;a.rest=0;if(a.mis
   a.c.attacks.forEach((m,i)=>{if(rest===255||rest===i+1||(!m.damage&&((m.effect||1)===1?a.hp===a.c.hp:m.effect===2?a.e>6:m.effect<7?d.miss:m.effect===12?false:m.effect===13?d.doom:m.effect>13?!low(d,m):d.hurt>=m.amount))||(m.effect===9&&!m.flip&&a.hp<=m.amount&&d.hp>m.damage))return;if(m.cost<=a.e){can.push(i);if(!m.damage&&m.effect>13&&sure<0)sure=i;best=Math.max(best,m.damage)}else later=Math.max(later,!m.damage&&m.effect>13?999:m.damage)});
   if(sure<0&&(!can.length||(later>best&&rnd(100)<35))){a.e=Math.min(8,a.e+1);return}
   const i=sure<0?can[rnd(can.length)]:sure,m=a.c.attacks[i];a.e-=m.cost;let coin=m.flip?rnd(2):-1;if(m.effect===12)for(let k=1;k<m.amount;k++)if(!rnd(2))coin=0;if(m.flip===2&&!coin)return;const on=(m.effect||!m.damage)&&(!m.flip||(m.flip===3?!coin:coin));
-  if(!m.damage){if(on)sway(a,d,m,i);return}
-  let n=m.damage;if(m.kind===1&&rnd(2))n+=Math.max(10,Math.floor((Math.floor(n/2)+9)/10)*10);if(m.kind===2)n*=1+rnd(3);d.hp-=against(d.c,a.c,n);if(on)sway(a,d,m,i)}
+  if(!m.damage){if(on)sway(a,d,m,i);burn(a,m,coin);return}
+  let n=m.damage;if(m.by){let k=heads(m,a.e+m.cost,a.e,d.e,coin);if(k<0){k=0;while(k<20&&rnd(2))k++}n=(m.kind===2?0:n)+Math.min(m.per*k,m.cap||9999);if(m.by===1&&m.count===1&&coin<0)coin=k}
+  else{if(m.kind===1&&rnd(2))n+=Math.max(10,Math.floor((Math.floor(n/2)+9)/10)*10);if(m.kind===2)n*=1+rnd(3)}
+  if(n)d.hp-=against(d.c,a.c,n);if(on)sway(a,d,m,i);burn(a,m,coin)}
+// How many heads, or how much energy, for an attack whose damage grows. had = its energy before paying. -1 = keep going until tails
+function heads(m,had,left,theirs,coin){const toss=n=>{let k=0;while(n-->0)if(Math.random()<.5)k++;return k};return m.by===1?m.count===1&&coin>=0?coin:toss(m.count):m.by===2?-1:m.by===3?toss(had):m.by===4?had:m.by===5?left:m.by===6?theirs:left+m.cost+theirs}
+function burn(a,m,coin){if(m.uses&&(!m.usesOn||(m.usesOn===1)===(coin<0?Math.random()<.5:!!coin)))a.e=Math.max(0,a.e-m.uses)}
 function sway(a,d,m,i){const e=m.effect||1;if(e===1)a.hp=Math.min(a.c.hp,a.hp+(m.amount||Math.max(10,Math.floor(a.c.hp*Math.max(1,m.cost)/100)*10)));else if(e===2)a.e=Math.min(8,a.e+m.amount);else if(e<7){if(!d.miss){d.miss=1;d.how=e}}else if(e<9){if(d.hurt<m.amount){d.hurt=m.amount;d.burn=e===8}}else if(e===9)a.hp-=m.amount;else if(e===10)a.e=0;else if(e===12)d.hp=0;else if(e===13)d.doom=true;else if(e>13){if(low(d,m))d.hp=0}else a.rest=m.amount?i+1:255}
 function ache(a){a.hp-=a.hurt;if(a.burn&&Math.random()<.5)a.hurt=a.burn=0}
 function odds(x,y,games=300){let won=0;const out=(a,b)=>a.hp>0&&b.hp>0?false:(won+=a.hp>0?1:b.hp>0?0:.5,true),aches=(a,b)=>{ache(a);ache(b)};   // a draw counts as half

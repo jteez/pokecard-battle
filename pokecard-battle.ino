@@ -31,7 +31,7 @@
 #include "page.h"
 #include "page_gz.h"
 
-#define FW_VERSION "0.17.0"
+#define FW_VERSION "0.18.0"
 
 #define BUTTON_PIN 0        // the FLASH button, or BOOT on an ESP32
 
@@ -103,6 +103,17 @@ struct Attack {
   uint8_t kind;      // AttackKind
 };
 
+// Damage that grows, and energy used up as well as the cost. Matches grows() and burnsUp() in page.h
+enum Grows { BY_NOTHING, BY_COINS, BY_COINS_UNTIL_TAILS, BY_COIN_EACH_ENERGY, BY_ENERGY, BY_SPARE_ENERGY, BY_THEIR_ENERGY, BY_ALL_ENERGY };
+struct Growth {
+  uint8_t by;        // Grows
+  uint8_t count;     // BY_COINS: how many
+  uint16_t per;      // damage for each heads, or each energy
+  uint16_t cap;      // the most it can add, 0 = no limit
+  uint8_t uses;      // energy it uses up, besides what it costs
+  uint8_t usesOn;    // 0 = always, otherwise FLIP_HEADS or FLIP_TAILS
+};
+
 struct CardBody {
   uint32_t magic;
   uint32_t key;      // from id + variant; 0 = empty slot
@@ -124,6 +135,7 @@ struct CardBody {
   Special specials[MAX_ATTACKS];    // new fields go at the end, so older cards still load
   char type2[12], weakType2[12], resType2[12];   // a few cards have two of these
   uint8_t rules;     // how much of the card has been read. The page updates cards with an old number
+  Growth growths[MAX_ATTACKS];
 };
 
 struct Card : CardBody {
@@ -157,6 +169,8 @@ struct Blow {        // what one side did in its turn
   int amount;
   int8_t coin;       // the flip for an effect: 1 heads, 0 tails, -1 none
   uint8_t flip;
+  uint8_t by;        // Grows. roll is then the number of heads, or the energy counted
+  int used;          // energy used up besides the cost
   bool failed;       // tails, and the whole attack did nothing
   int self;          // change in its own HP: healed, or hurt by its own attack
 };
@@ -436,6 +450,9 @@ String cardJson(const Card& c, int slot, bool withSprite) {
     j += "{\"name\":\"" + jsonEsc(a.name) + "\",\"cost\":" + String(a.cost) + ",\"kind\":" + String(a.kind) + ",\"damage\":" + String(a.damage);
     const Special& x = c.specials[i];
     if (!a.damage || x.effect || x.flip) j += ",\"effect\":" + String(c.specials[i].effect) + ",\"flip\":" + String(c.specials[i].flip) + ",\"amount\":" + String(c.specials[i].amount);
+    const Growth& g = c.growths[i];
+    if (g.by) j += ",\"by\":" + String(g.by) + ",\"count\":" + String(g.count) + ",\"per\":" + String(g.per) + ",\"cap\":" + String(g.cap);
+    if (g.uses) j += ",\"uses\":" + String(g.uses) + ",\"usesOn\":" + String(g.usesOn);
     j += "}";
   }
   j += "]";
@@ -486,6 +503,13 @@ bool cardFromJson(JsonObjectConst j, Card& c, String& err) {
     x.effect = constrain(m["effect"] | 0, 0, EF_KO_ILL);
     x.flip = constrain(m["flip"] | 0, 0, FLIP_TAILS);
     x.amount = constrain(m["amount"] | 0, 0, 999);
+    Growth& g = c.growths[c.attackCount - 1];
+    g.by = constrain(m["by"] | 0, 0, BY_ALL_ENERGY);
+    g.count = constrain(m["count"] | 0, 0, 20);
+    g.per = constrain(m["per"] | 0, 0, 999);
+    g.cap = constrain(m["cap"] | 0, 0, 999);
+    g.uses = constrain(m["uses"] | 0, 0, MAX_ENERGY);
+    g.usesOn = constrain(m["usesOn"] | 0, 0, FLIP_TAILS);
   }
   const char* hex = j["sprite"] | "";
   if (*hex && !hexToBytes(hex, c.sprite, SPRITE_BYTES)) { err = "The sprite must be 576 hex digits"; return false; }
@@ -592,10 +616,37 @@ int suffer(Fighter& a) {
 
 bool isType(const Card& c, const char* t) { return t[0] && (!strcmp(c.type, t) || !strcmp(c.type2, t)); }
 
+int toss(int coins) { int n = 0; while (coins-- > 0) n += random(2); return n; }
+
+// How many heads, or how much energy, for an attack whose damage grows. had = its energy before paying
+int howMany(const Growth& g, const Fighter& a, const Fighter& d, int had, const Blow& b) {
+  switch (g.by) {
+    case BY_COINS:             return g.count == 1 && b.flip ? b.coin : toss(g.count);     // one coin decides everything
+    case BY_COINS_UNTIL_TAILS: { int n = 0; while (n < 20 && random(2)) n++; return n; }
+    case BY_COIN_EACH_ENERGY:  return toss(had);
+    case BY_ENERGY:            return had;
+    case BY_SPARE_ENERGY:      return a.energy;
+    case BY_THEIR_ENERGY:      return d.energy;
+    default:                   return had + d.energy;
+  }
+}
+
+// "Discard 2 Energy from this Pokemon", perhaps only on heads or tails
+void burnUp(Fighter& a, const Growth& g, Blow& b) {
+  if (!g.uses) return;
+  int coin = b.coin;
+  if (g.usesOn && coin < 0) coin = g.by == BY_COINS && g.count == 1 && b.roll >= 0 ? b.roll : (b.coin = random(2));
+  if (g.usesOn && (g.usesOn == FLIP_TAILS) == (coin > 0)) return;
+  b.used = min(a.energy, (int)g.uses);
+  a.energy -= b.used;
+}
+
 Blow strike(Fighter& a, Fighter& d, int i) {
   Blow b = newBlow();
   const Attack& m = a.c.attacks[i];
   const Special& x = a.c.specials[i];
+  const Growth& g = a.c.growths[i];
+  int had = a.energy;
   strlcpy(b.name, m.name, sizeof(b.name));
   a.energy -= m.cost;
   b.effect = !m.damage && !x.effect ? EF_HEAL : x.effect;
@@ -605,27 +656,32 @@ Blow strike(Fighter& a, Fighter& d, int i) {
   if (x.effect == EF_KO) for (int k = 1; k < x.amount; k++) if (!random(2)) b.coin = 0;   // every coin has to be heads
   bool works = b.effect && (!x.flip || (x.flip == FLIP_TAILS ? !b.coin : b.coin));
   if (x.flip == FLIP_OR_FAIL && !b.coin) { b.failed = true; return b; }
-  if (!m.damage) { if (works) applyEffect(a, d, i, b); return b; }
+  if (!m.damage) { if (works) applyEffect(a, d, i, b); burnUp(a, g, b); return b; }
 
   int dmg = m.damage;
-  if (m.kind == KIND_PLUS) {
+  if (g.by) {
+    b.by = g.by;
+    b.roll = howMany(g, a, d, had, b);
+    dmg = (m.kind == KIND_TIMES ? 0 : dmg) + min(g.per * b.roll, g.cap ? (int)g.cap : 9999);
+  } else if (m.kind == KIND_PLUS) {                  // it grows with something we can't count, so it's down to luck
     b.roll = random(2);
     if (b.roll) dmg += max(10, (dmg / 2 + 9) / 10 * 10);
   } else if (m.kind == KIND_TIMES) {
     b.roll = random(1, 4);
     dmg *= b.roll;
   }
-  if (d.c.weakVal && (isType(a.c, d.c.weakType) || isType(a.c, d.c.weakType2))) {
+  if (dmg && d.c.weakVal && (isType(a.c, d.c.weakType) || isType(a.c, d.c.weakType2))) {
     b.weak = true;
     dmg = d.c.weakMul ? dmg * d.c.weakVal : dmg + d.c.weakVal;
   }
-  if (d.c.resVal && (isType(a.c, d.c.resType) || isType(a.c, d.c.resType2))) {
+  if (dmg && d.c.resVal && (isType(a.c, d.c.resType) || isType(a.c, d.c.resType2))) {
     b.resist = true;
     dmg = max(0, dmg - d.c.resVal);
   }
   b.damage = dmg;
   d.hp = max(0, d.hp - dmg);
   if (works) applyEffect(a, d, i, b);
+  burnUp(a, g, b);
   return b;
 }
 
@@ -1792,6 +1848,7 @@ String resultText(const Blow& b) {
     if (b.weak) s += " Super hit!"; else if (b.resist) s += " Resisted";
     return s;
   }
+  if (b.by && !b.damage && !(b.effect && b.worked)) return b.by <= BY_COIN_EACH_ENERGY ? "All tails! No damage" : "No energy, no damage";
   if (b.effect == EF_KO_LOW && !b.worked) return "No KO: over " + String(b.amount) + " HP";
   if (b.effect && !b.worked) return b.coin == 0 ? "Tails! No effect" : "No effect";
   switch (b.effect) {
@@ -1815,7 +1872,7 @@ String blowJson(const Blow& b) {
          ",\"heal\":" + String(b.heal) + ",\"roll\":" + String(b.roll) + ",\"weak\":" + String(b.weak ? "true" : "false") +
          ",\"resist\":" + String(b.resist ? "true" : "false") + ",\"selfOnly\":" + String(b.selfOnly ? "true" : "false") +
          ",\"effect\":" + String(b.effect) + ",\"worked\":" + String(b.worked ? "true" : "false") + ",\"missed\":" + String(b.missed ? "true" : "false") + ",\"amount\":" + String(b.amount) +
-         ",\"coin\":" + String(b.coin) + ",\"flip\":" + String(b.flip) + ",\"failed\":" + String(b.failed ? "true" : "false") + ",\"self\":" + String(b.self) +
+         ",\"coin\":" + String(b.coin) + ",\"flip\":" + String(b.flip) + ",\"by\":" + String(b.by) + ",\"used\":" + String(b.used) + ",\"failed\":" + String(b.failed ? "true" : "false") + ",\"self\":" + String(b.self) +
          ",\"hp\":[" + String(me.hp) + "," + String(opp.hp) + "],\"en\":[" + String(me.energy) + "," + String(opp.energy) + "]}";
 }
 
